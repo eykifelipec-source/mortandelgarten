@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#24141c">
+</head>
+<body>
+<title>Mortandelgarten</title>
+<style>
+/* jogo: cores fixas, um único visual */
+:root{--ink:#3a1022;--pink:#f08a93;--cream:#fff6e8;--gold:#ffd34d;--wine:#a3243b;color-scheme:dark;padding:0!important}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#24141c;color:var(--ink);font:16px/1.35 system-ui,Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+#cv{position:fixed;inset:0;touch-action:none;display:block}
+button{font:800 16px/1.2 system-ui,Roboto,sans-serif;background:var(--gold);color:var(--ink);border:3px solid var(--ink);border-radius:12px;min-height:48px;padding:8px 14px;box-shadow:0 3px 0 var(--ink);cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid #fff}
+#hud{position:fixed;left:0;right:0;top:0;background:var(--cream);border-bottom:3px solid var(--ink);padding:calc(6px + env(safe-area-inset-top,0px)) 8px 6px;z-index:2}
+#hud .row{display:flex;align-items:center;gap:6px}#hud .info{flex:1;min-width:0;font-weight:800;white-space:nowrap;overflow:hidden}
+#hud small{display:block;font-weight:600;color:var(--wine)}#hud button{min-height:44px;padding:4px 7px;font-size:12.5px}
+#hroom{font-size:13px}
+#hgoal{font-size:12.5px;margin-top:4px;min-height:34px;line-height:1.35}
+#act{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));min-width:200px;z-index:2;white-space:nowrap}
+#act:active{transform:translateX(-50%) translateY(2px)}
+#dlg{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));z-index:4;background:rgba(20,8,16,.25)}
+#dlg .box{background:var(--cream);border:4px solid var(--ink);border-radius:18px;padding:10px;max-width:560px;width:100%;margin:0 auto;max-height:92%;overflow:auto}
+.head{display:flex;gap:10px;align-items:center}#face{width:72px;height:72px;background:var(--pink);border:3px solid var(--ink);border-radius:14px;flex:none}
+#who{font-weight:900;color:var(--wine);font-size:17px}
+#txt{font-size:17px;min-height:70px;margin:8px 2px}#more{text-align:right;font-weight:900;color:var(--wine)}
+#opts{display:flex;flex-direction:column;gap:8px}#opts button{background:#fff;text-align:left;font-size:15px}
+#screen{position:fixed;inset:0;overflow:auto;background:#24141c;z-index:5;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex}
+.card{display:flex;flex-direction:column;gap:10px;width:100%;max-width:440px;margin:auto}
+#screen h2{margin:0;color:var(--gold);font-size:26px;text-align:center}
+#screen .body{background:var(--cream);border-radius:16px;padding:4px 14px;border:4px solid var(--pink)}#screen .body:empty{display:none}
+#screen.title h2{display:none}#screen.title .body{background:none;border:0;padding:0;color:var(--cream);text-align:center}
+#logo{width:100%;max-height:36vh;object-fit:contain}.sub{margin:4px 0}
+ul{list-style:none;padding:0}li{padding:8px 0;border-bottom:2px dashed #e5c3b0}li b,li span{display:block}li small{color:var(--wine);font-weight:700}li.done,li.fail{opacity:.6}
+.dim{opacity:.7}h3{color:var(--wine);margin:12px 0 4px}
+#toasts{position:fixed;top:calc(108px + env(safe-area-inset-top,0px));left:10px;right:10px;z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:5px}
+#toasts div{background:var(--ink);color:#fff;border:2px solid var(--gold);border-radius:10px;padding:6px 12px;font-size:13.5px;font-weight:700;text-align:center}
+#day{position:fixed;inset:0;z-index:7;background:#14090f;color:var(--cream);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#day h2{font-size:34px;color:var(--gold);margin:0 0 8px}
+</style>
+<canvas id="cv"></canvas>
+<div id="hud" hidden><div class="row"><div class="info"><span id="hroom"></span><small><span id="hday"></span> · <span id="hcoin"></span></small></div><button id="bm">Missões</button><button id="bi">Mochila</button><button id="bp" aria-label="Pausa">❚❚</button></div><div id="hgoal"></div></div>
+<button id="act" hidden></button>
+<div id="dlg" hidden><div class="box"><div class="head"><canvas id="face" width="128" height="128"></canvas><div id="who"></div></div><div id="txt"></div><div id="more">toque ▶</div><div id="opts"></div></div></div>
+<div id="screen" hidden></div><div id="toasts"></div><div id="day" hidden></div>
+<script>
+/* MORTANDELGARTEN - história, mapas, personagens, missões e finais (sem DOM) */
+const UI={say:async()=>{},ask:async()=>0,toast:()=>{},sfx:()=>{},endDay:async()=>{},ending:()=>{},goto:()=>{},fade:()=>{}};
+let G;
+function newGame(){G={day:1,coins:5,inv:{},q:{},f:{},rel:{enzo:0,isa:0,vitor:0,davy:0,claudia:0,morta:0},room:'corredor',x:5,y:12,over:null};return G}
+const say=(w,t,face)=>UI.say(w,t,face), ask=o=>UI.ask(o);
+const has=(i,n=1)=>(G.inv[i]||0)>=n;
+function give(i,n=1){G.inv[i]=(G.inv[i]||0)+n;UI.toast('Você pegou: '+ITEMS[i][0]+(n>1?' x'+n:''));UI.sfx('item')}
+function take(i,n=1){G.inv[i]=(G.inv[i]||0)-n;if(G.inv[i]<=0)delete G.inv[i]}
+function money(n){G.coins=Math.max(0,G.coins+n);UI.toast((n>0?'+':'')+n+' MortaMoedas');UI.sfx('coin')}
+const st=id=>G.q[id];
+const on=id=>G.q[id]==='on', did=id=>G.q[id]==='done';
+function start(id){if(G.q[id])return;G.q[id]='on';UI.toast('Nova missão: '+Q[id].n);UI.sfx('quest')}
+function done(id){if(G.q[id]==='done')return;G.q[id]='done';UI.toast('Missão concluída: '+Q[id].n);UI.sfx('done')}
+function rel(k,n){G.rel[k]+=n}
+const slices=()=>Object.keys(G.f).filter(k=>k.startsWith('fatia')&&G.f[k]).length;
+const proofs=()=>['p_bia','p_isa','p_enzo','p_cad'].filter(k=>G.f[k]).length;
+const pauHere=()=>!G.f.pauOut;
+
+const ITEMS={
+ mortadela:['Mortadela do Mortandela','Um tolete rosa com nome bordado: "Dona Rosinha".'],
+ pao:['Pão francês','Crocante por fora, emocionalmente frágil por dentro. Serve em oferendas e para pombos.'],
+ queijo:['Queijo','Cheira a meia de atleta aposentado.'],
+ mostarda:['Mostarda','Validade: "um dia desses".'],
+ sanduiche:['Sanduíche Supremo','Tão bonito que dá pena. Quase.'],
+ amostra:['Amostra da merenda','Uma fatia que parece olhar de volta.'],
+ laudo:['Laudo do Prof. Ernesto','Diagnóstico: "mortadela que apaga lembranças". Mancha de café incluída.'],
+ chave_dep:['Chave do depósito','Abre o depósito. Cheira a desinfetante e decisões ruins.'],
+ caderno_pau:['Caderno do Paulinho','Anotações sobre o que ele fuçou nas mochilas dos outros. Prova importante.'],
+ cartao_dir:['Cartão do diretor','Abre a diretoria. A foto é o Davy Lucas piscando.'],
+ documentos:['Arquivos Mortandel','Contrato de 1987: "A Primeira Mortadela dorme sob o depósito". Senha no rodapé: o ano.'],
+ pagina:['Página do caderno','Letra da Isabela. Cheia de setas e nomes riscados.'],
+ foto:['Foto antiga','Isabela e um menino abraçados. Atrás: "Theo e eu".'],
+ apagador:['Apagador sagrado','Já apagou 4.000 erros. Ainda não apagou o seu.'],
+ carrinho:['Coelhinho Sr. Orelha','Pelúcia caolha do Enzo. Segredo de Estado.'],
+ alergia:['Ficha médica do Enzo','"ALÉRGICO A MORTADELA". Sublinhado três vezes.'],
+ carimbo:['Carimbo Supremo','Sem ele, o diretor não consegue aprovar nem a própria soneca.'],
+ balde:['Balde do Paulinho','A água tem opinião própria.'],
+ tiara:['Tiara da Juju','Brilha mais que o futuro da escola.'],
+ giz:['Giz de cera','Um deles já foi mordido.'],
+ caixa:['Caixa novinha','Modelo de luxo, com "ESTE LADO PARA CIMA".'],
+ sapo:['Sapo Alfredo','Fugiu do laboratório para pensar na vida.'],
+ urso:['Ursinho da Bia','Tem um zíper nas costas. Ursos não deveriam ter zíper.'],
+ gravador:['Fita do ursinho','Gravações de Dona Salete pedindo relatórios sobre os alunos.'],
+ tempero:['Tempero secreto','Pacote sem rótulo. Ótimo sinal.'],
+ chave_pombo:['Chave do pombo','Pequena, dourada e com uma pena grudada. Abre uma grade no banheiro.'],
+ sal:['Sal grosso','Receita da vovó contra coisas antigas que acordam.'],
+ faca:['Fatiador Sagrado','De plástico. O poder está na intenção.']
+};
+
+/* ---------------- MISSÕES: n=nome, t=tipo, h=objetivo atual, to=alvo marcado ---------------- */
+const Q={
+ m1:{n:'Bem-vindo(?) à escola',t:'Principal',h:()=>!G.f.cl1?'Fale com a professora Cláudia na sala de aula.':'Conheça Enzo (pátio), Isabela (sala) e Vitor Hugo (corredor).'},
+ m2:{n:'O sequestro da Dona Rosinha',t:'Principal',h:()=>has('mortadela')?'Devolva a mortadela ao Mortandela no refeitório.':G.f.sabeBanheiro?'Procure dentro do armário do banheiro.':'Descubra quem pegou. Comece interrogando o Enzo, no pátio.'},
+ m3:{n:'A merenda que esquece',t:'Principal',h:()=>has('amostra')?'Leve a amostra ao Prof. Ernesto (sala dos professores).':'Pegue uma amostra na panela do refeitório.'},
+ m4:{n:'Olhos no zelador',t:'Principal',h:()=>proofs()<3?`Junte 3 provas (${proofs()}/3): Bia (jardim), Isabela (sala), Enzo (pátio) e o caderno no depósito.`:'Provas suficientes! Conte a um adulto de confiança.'},
+ m5:{n:'Falar é coragem',t:'Principal',h:()=>'Conte o que descobriu à Cláudia (sala) ou ao diretor (corredor).'},
+ m6:{n:'Invasão burocrática',t:'Principal',h:()=>has('cartao_dir')?'Entre na diretoria e abra o arquivo de metal.':'Consiga o cartão do diretor. Vitor Hugo (corredor) tem um plano.'},
+ m7:{n:'A verdade do Davy',t:'Principal',h:()=>'Confronte o diretor Davy Lucas na diretoria.'},
+ m8:{n:'Embaixo do depósito',t:'Principal',h:()=>'Vá ao depósito e abra o alçapão. A senha está nos Arquivos Mortandel.'},
+ m9:{n:'O destino da Primeira Mortadela',t:'Principal',h:()=>'Chegue perto da Primeira Mortadela e decida.'},
+
+ e1:{n:'Pedágio do valentão',t:'Enzo',h:()=>'Resolva a cobrança do Enzo no pátio.'},
+ e2:{n:'Operação Sr. Orelha',t:'Enzo',h:()=>has('carrinho')?'Entregue o coelho ao Enzo.':'Procure nos arbustos do jardim.'},
+ e3:{n:'O segredo do Enzo',t:'Enzo',h:()=>has('alergia')?'Devolva a ficha ao Enzo.':'Pegue a ficha no armário da sala dos professores.'},
+ i1:{n:'Páginas arrancadas',t:'Isabela',h:()=>has('pagina',3)?'Leve as páginas à Isabela.':`Ache 3 páginas (${G.inv.pagina||0}/3): pátio, corredor e refeitório.`},
+ i2:{n:'Theo, lembra de mim?',t:'Isabela',h:()=>has('foto')?'Mostre a foto ao Theo (pátio).':'Ache a foto antiga na estante da sala de aula.'},
+ d1:{n:'O Carimbo Supremo',t:'Davy Lucas',h:()=>has('carimbo')?'Entregue ao diretor.':'O diretor "regou" o carimbo. Olhe a fonte do jardim.'},
+ d2:{n:'Discurso de motivação duvidosa',t:'Davy Lucas',h:()=>'Ajude o diretor com o discurso.'},
+ v1:{n:'Teste de piadas',t:'Vitor Hugo',h:()=>`Conte a piada a Juju, Ernesto e Cláudia (${['j_juju','j_ern','j_cla'].filter(k=>G.f[k]).length}/3), depois volte ao Vitor.`},
+ v2:{n:'O fantasma do banheiro',t:'Vitor Hugo',h:()=>G.f.viuFantasma?'Conte ao Vitor o que viu.':'Investigue a última cabine do banheiro.'},
+ c1:{n:'O apagador desaparecido',t:'Cláudia',h:()=>has('apagador')?'Entregue à Cláudia.':'Procure no pátio.'},
+ c2:{n:'Prova surpresa',t:'Cláudia',h:()=>'Peça à Cláudia para fazer a prova.'},
+ z1:{n:'O balde do Paulinho',t:'Paulinho',h:()=>has('balde')?'Entregue o balde ao Paulinho.':'O balde ficou no banheiro.'},
+ j1:{n:'Emergência fashion',t:'Secundária',h:()=>has('tiara')?'Devolva à Juju.':'A tiara caiu perto do portão, na área externa.'},
+ t1:{n:'Cores perdidas',t:'Secundária',h:()=>has('giz',3)?'Leve ao Theo.':`Ache 3 gizes (${G.inv.giz||0}/3): sala, corredor e jardim.`},
+ k1:{n:'Casa nova do Caio',t:'Secundária',h:()=>has('caixa')?'Leve a caixa ao Caio.':'Há caixas no depósito (chave com a Cláudia na quarta).'},
+ s1:{n:'Alfredo, o sapo foragido',t:'Secundária',h:()=>has('sapo')?'Leve ao Prof. Ernesto.':G.f.sapo1?'Alfredo pulou para o banheiro.':'Procure o sapo no jardim.'},
+ b1:{n:'O ursinho da Bia',t:'Secundária',h:()=>has('urso')?'Decida o destino do urso com a Bia.':'Procure na área externa.'},
+ p1:{n:'Pão para Gilberto',t:'Secundária',h:()=>'Dê um pão ao pombo na área externa. Pão há no refeitório.'},
+ r1:{n:'Reginaldo, 41 anos, 1º período',t:'Secundária',h:()=>'Ajude o Reginaldo a estudar (pátio).'},
+ l1:{n:'Entrega sem perguntas',t:'Secundária',h:()=>has('tempero')?'Entregue à Dona Salete... ou mostre ao Ernesto.':'Fale com Dona Salete.'},
+ x1:{n:'Oferenda em três camadas',t:'Mortandela',h:()=>has('sanduiche')?'Entregue o Sanduíche Supremo ao Mortandela.':'Junte pão (refeitório), queijo (sala dos professores, ou Juju vende) e mostarda (área externa). Monte na mesa do refeitório.'},
+ x2:{n:'As Fatias Raras',t:'Mortandela',h:()=>slices()<6?`Ache fatias raras escondidas pela escola (${slices()}/6).`:'Mostre sua coleção ao Mortandela.'},
+ x3:{n:'O que a mortadela sabe',t:'Mortandela',h:()=>G.f.ouviu?'Volte ao Mortandela.':'Encoste o ouvido no freezer do refeitório.'}
+};
+
+/* ---------------- PERSONAGENS ---------------- */
+const L=(skin,hair,style,shirt,pants,x={})=>({skin,hair,style,shirt,pants,...x});
+const N={};
+function npc(id,name,look,at,talk){N[id]={id,name,look,at,talk}}
+N.nico={name:'Eiky (você)',look:L('#f1c08f','#4a2c17','short','#2f7de1','#34435e',{bag:'#e2483d'})};
+
+npc('claudia','Profª Cláudia',L('#e8b48a','#6b2d1a','bun','#7b3fa0','#3b2a4a',{adult:1,glasses:1}),()=>['sala',5,2],async()=>{
+ const n='claudia';
+ if(!G.f.cl1){G.f.cl1=1;await say(n,'Atrasado. Dois minutos e meio. No meu tempo isso dava cadeia.','angry');
+  const c=await ask(['Desculpa, professora.','O relógio está errado.','(Encarar em silêncio)']);
+  if(c===0){rel('claudia',1);await say(n,'Desculpa aceita. Anotada, carimbada e arquivada.')}
+  else if(c===1){rel('claudia',-1);await say(n,'O relógio nunca erra. Ele só mente quando o diretor manda.','sus')}
+  else await say(n,'Ótimo. Silêncio é a única matéria em que você vai bem.');
+  await say(n,'Conheça seus colegas. E não faça perguntas sobre a merenda.','sus');return}
+ if(on('v1')&&!G.f.j_cla){G.f.j_cla=1;await say('nico','Por que o pão não entra na briga? Porque ele é de forma... pacífica.');await say(n,'... Fora da minha sala. (Ela está rindo por dentro. Bem por dentro.)','angry');return}
+ if(G.day>=3&&on('m4')&&proofs()>=3){done('m4');start('m5')}
+ if(on('m5')){await say('nico','Professora, o zelador mexe nas mochilas, anota coisas e encurrala os alunos. Eu tenho provas.');
+  await say(n,'...Sente aqui. Você fez certo em contar. Isso é sério, e a culpa não é de nenhum de vocês.','sad');
+  await say(n,'Vou ligar para as famílias e para o Conselho Tutelar. Ele sai da escola HOJE.','angry');
+  G.f.pauOut=1;G.f.contou='claudia';rel('claudia',3);done('m5');UI.sfx('sting');await say(n,'E se o diretor reclamar, ele que reclame com a minha régua.');return}
+ if(G.day===1&&!st('c1')){await say(n,'Meu apagador sumiu. Sem ele, os erros ficam no quadro para sempre.');
+  if(await ask(['Eu procuro!','Não sou detetive.'])===0)start('c1');return}
+ if(on('c1')&&has('apagador')){take('apagador');done('c1');rel('claudia',2);money(3);await say(n,'Excelente. Três moedas. Não gaste em bobagem, gaste em bobagem educativa.','happy');return}
+ if(G.day===3&&!st('m4')){await say(n,'Preciso de giz do depósito. Tome a chave. E... se vir algo estranho lá, me conte.','sus');if(!has('chave_dep'))give('chave_dep');start('m4');return}
+ if(G.day>=2&&!st('c2')){await say(n,'Prova surpresa. A surpresa é que você escolhe se faz.');if(await ask(['Fazer a prova','Fugir com dignidade'])===0)start('c2');else return}
+ if(on('c2')){let ok=0;
+  await say(n,'Questão 1: quanto é 7 fatias menos 2 fatias?');if(await ask(['4 fatias','5 fatias','Depende da fome'])===1)ok++;
+  await say(n,'Questão 2: quem manda nesta escola?');if(await ask(['O diretor','A mortadela','A senhora'])===2)ok++;
+  await say(n,'Questão 3: se um adulto te deixa com medo ou desconfortável, você...');if(await ask(['Guarda segredo','Conta a um adulto de confiança','Finge que é uma árvore'])===1)ok++;
+  if(ok===3){done('c2');rel('claudia',2);money(3);await say(n,'Dez. Estou sentindo uma coisa estranha. Orgulho, talvez.','happy')}else await say(n,`Acertou ${ok} de 3. Volte quando seu cérebro carregar.`,'angry');return}
+ if(G.day===5){await say(n,G.f.pauOut?'Os alunos estão mais tranquilos sem ele. Agora resolva o resto, eu cubro a chamada.':'Hoje tem cheiro de fim de mundo. Ou de salsicha. Tome cuidado.','sus');return}
+ await say(n,G.rel.claudia>1?'Você é quase um aluno decente. Quase.':'Sente direito. Até em pé.')});
+
+npc('enzo','Enzo',L('#d99a6c','#1d1310','spike','#d63b3b','#2c2c34'),()=>G.day===5&&G.f.enzoAliado?['deposito',3,8]:['patio',7,3],async()=>{
+ const n='enzo';
+ if(on('m1'))G.f.met_enzo=1;
+ if(on('m2')&&!G.f.sabeBanheiro){await say(n,'Mortadela? Que mortadela? ...Tá, informação custa caro.','sus');
+  const c=await ask(['Pagar 2 moedas','Você pegou e todo mundo sabe.','Por favor?']);
+  if(c===0&&G.coins>=2){money(-2);rel('enzo',1);await say(n,'Armário do banheiro. Essa coisa me dá coceira só de olhar.')}
+  else if(c===1){rel('enzo',-1);G.f.encarou=1;await say(n,'Olha o corajoso. Armário do banheiro. Eu só escondi.','angry')}
+  else await say(n,'"Por favor"? Que golpe baixo. Armário do banheiro.','surprised');
+  G.f.sabeBanheiro=1;return}
+ if(on('m4')&&!G.f.p_enzo){if(G.rel.enzo>=1||G.f.encarou){await say(n,'O Paulinho? Ele revirou minha mochila e riu das minhas coisas. Na frente de todo mundo.','sad');await say(n,'Pode usar isso. Mas diz que eu falei bravo, não triste.');G.f.p_enzo=1;UI.toast('Prova obtida: relato do Enzo')}else await say(n,'Não falo disso com quem não confio. Me faz um favor primeiro.');
+  if(G.f.p_enzo)return}
+ if(!st('e1')){await say(n,'Ei, novato. Passagem pelo pátio custa 3 moedas.','angry');start('e1')}
+ if(on('e1')){const c=await ask(['Pagar 3 moedas','Não vou pagar.','Contar pra Cláudia que você cobra pedágio','Agora não']);
+  if(c===0){if(G.coins<3){await say(n,'Tá liso? Que vergonha. Volta com dinheiro.');return}money(-3);rel('enzo',1);G.f.pagouEnzo=1;await say(n,'Cliente fiel. Gostei.','happy')}
+  else if(c===1){rel('enzo',1);G.f.encarou=1;await say(n,'...Ninguém nunca disse "não". Isso é permitido?','surprised')}
+  else if(c===2){rel('enzo',-2);rel('claudia',1);G.f.dedurou=1;await say(n,'Você vai lembrar disso. Eu também. Infelizmente eu lembro de TUDO.','angry')}
+  else return;done('e1');return}
+ if(G.day>=4&&!st('e3')&&G.rel.enzo>=2){await say(n,'Eu sou mau porque lembro. Todo mundo esquece as coisas estranhas. Eu nunca comi a merenda... não posso.','sad');await say(n,'Minha ficha sumiu. Se a Salete achar, ela me obriga a "provar".');start('e3');return}
+ if(G.day>=2&&!st('e2')){await say(n,'Perdi um... equipamento tático. Orelhas compridas. Um olho só. Se rir, você morre.','sus');
+  if(await ask(['Vou procurar, sem rir.','Problema seu.'])===0)start('e2');return}
+ if(on('e2')&&has('carrinho')){await say(n,'SR. OREL— digo, o equipamento.','surprised');const c=await ask(['Entregar escondido','Mostrar pra todo mundo']);take('carrinho');done('e2');
+  if(c===0){rel('enzo',3);await say(n,'...Valeu. Sério.','happy')}else{rel('enzo',-3);G.f.humilhou=1;await say(n,'Agora você sabe como é. Parabéns, você virou eu.','sad')}return}
+ if(on('e3')&&has('alergia')){take('alergia');done('e3');G.f.enzoAliado=1;rel('enzo',2);await say(n,'Sozinho eu só assustava os outros. Na sexta, eu vou com você.','happy');return}
+ if(G.f.humilhou){await say(n,'Não tenho nada pra falar com você.','angry');return}
+ await say(n,G.rel.enzo>=2?'Se alguém mexer contigo, fala comigo. Só eu posso mexer contigo.':'Tá olhando o quê? Meu carisma?')});
+
+npc('isa','Isabela',L('#c98e66','#17131c','long','#2a9d8f','#27364a'),()=>G.day===5?['deposito',7,8]:['sala',8,7],async()=>{
+ const n='isa';if(on('m1'))G.f.met_isa=1;
+ if(G.day===2&&!st('m3')){await say(n,'Ontem uma mortadela sumiu. Hoje ninguém lembra. Você lembra?','sus');
+  const c=await ask(['Lembro de tudo.','Que mortadela?']);if(c===0){rel('isa',1);await say(n,'Então ainda não te pegou.')}else await say(n,'Você está brincando. Espero.','sad');
+  await say(n,'É a merenda. Consiga uma amostra e leve ao Professor Ernesto.');start('m3');return}
+ if(on('m4')&&!G.f.p_isa){await say(n,'Anotei cada vez: ele abre mochilas, lê diários e não deixa a pessoa passar até responder.','sad');await say(n,'Aqui estão datas e horários. Faça valer.');G.f.p_isa=1;UI.toast('Prova obtida: anotações da Isabela');return}
+ if(!st('i1')){await say(n,'Arrancaram três páginas do meu caderno. Quem achar pode ler. Ou não.','sus');if(await ask(['Eu acho as páginas.','Depois.'])===0)start('i1');return}
+ if(on('i1')&&has('pagina',3)){take('pagina',3);done('i1');rel('isa',3);await say(n,'Aqui diz: "Quem come, esquece. Theo comeu". Theo é meu irmão. Ele não sabe mais quem eu sou.','sad');return}
+ if(did('i1')&&!st('i2')){await say(n,'Tem uma foto nossa na estante da sala. Talvez ele lembre.','sad');start('i2');return}
+ if(G.day===5){await say(n,G.f.theo?'O Theo me chamou de "maninha" hoje. Vamos acabar com isso.':'Seja o que for que decidir lá embaixo, lembre do meu irmão.','sus');return}
+ await say(n,G.rel.isa>=3?'Você presta atenção. É raro. Continue.':'Eu observo. Você também está sendo observado.','sus')});
+
+npc('vitor','Vitor Hugo',L('#f3c9a0','#c8872c','quiff','#f2b417','#2b3a67',{shades:1}),()=>G.day===5&&G.f.vitorAliado?['deposito',5,8]:['corredor',3,5],async()=>{
+ const n='vitor';if(on('m1'))G.f.met_vitor=1;
+ if(on('m6')&&!has('cartao_dir')){await say(n,'Plano: eu grito "PROMOÇÃO DE MORTADELA" e o diretor sai correndo sem o cartão. Cinema puro.','happy');
+  if(await ask(['Manda ver!','Preciso pensar.'])===0){UI.sfx('funny');await say('davy','PROMOÇÃO?! ONDE?!','surprised');give('cartao_dir');rel('vitor',1)}return}
+ if(!st('v1')){await say(n,'Novato! Preciso testar material novo. Conta minha piada pra Juju, pro Ernesto e pra Cláudia.','happy');
+  if(await ask(['Bora!','Sua piada é ruim.'])===0){start('v1');await say(n,'"Por que o pão não briga? Porque é de forma pacífica." Arte.')}else{rel('vitor',-1);await say(n,'Crítico. Vou te bloquear na vida real.','surprised')}return}
+ if(on('v1')&&G.f.j_juju&&G.f.j_ern&&G.f.j_cla){done('v1');rel('vitor',3);money(2);await say(n,'Três reações e nenhuma agressão física. Recorde! Tamo junto.','happy');return}
+ if(G.day>=2&&!st('v2')){await say(n,'Tem um fantasma no banheiro. Eu iria, mas meu topete não pode ver coisa feia.');if(await ask(['Eu investigo.','Nem pensar.'])===0)start('v2');return}
+ if(on('v2')&&G.f.viuFantasma){done('v2');rel('vitor',2);G.f.vitorAliado=1;await say(n,'Um aluno de 41 anos?! Isso é melhor que fantasma. Parceiro, na sexta eu vou junto.','happy');return}
+ await say(n,G.rel.vitor>=3?'Sabia que o diretor conversa com o freezer? Guarda essa.':'Estilo não se ensina. Mas eu cobro pouco.','happy')});
+
+npc('davy','Diretor Davy Lucas',L('#7a4a2e','#1a1110','short','#27344f','#1d2538',{adult:1,tie:'#e2483d',beard:1}),()=>G.day===5?['porao',3,4]:G.day===4&&did('m6')?['diretoria',5,3]:['corredor',7,2],async()=>{
+ const n='davy';
+ if(on('m7')){await say(n,'Então você leu os arquivos. Sente. A cadeira morde pouco.','sus');
+  await say(n,'Minha avó guardava a Primeira Mortadela. Acordada, ela devora memórias sem parar. Dormindo, só um pouquinho por dia, na merenda.','sad');
+  await say(n,G.f.pauOut?'O Paulinho sabia disso e me chantageava. Eu fingi não ver o que ele fazia. Errei feio. Vocês pagaram por isso.':'O Paulinho sabe disso. Por isso eu... finjo não ver o que ele faz.','sad');
+  const c=await ask(['Vamos resolver juntos.','Isso é errado. Vou contar tudo.','Quero ser o próximo diretor.']);
+  if(c===0){rel('davy',3);await say(n,'Juntos. Faz anos que ninguém me oferece isso.','happy')}else if(c===1){rel('davy',-1);G.f.ameacou=1;await say(n,'Justo. Assustador, mas justo.','surprised')}else{rel('davy',2);G.f.ambicao=1;await say(n,'Ambicioso, baixinho e sem escrúpulos. Você tem perfil.','happy')}
+  done('m7');return}
+ if(on('m5')){if(G.f.davyNao){await say(n,'Eu... não posso. Ele sabe demais. Não me olhe assim.','sad');return}
+  await say('nico','Diretor, o zelador mexe nas mochilas, anota coisas e encurrala os alunos.');await say(n,'Ha ha... o Paulinho? Que imaginação fértil. Vamos esquecer isso, hein?','sus');G.f.davyNao=1;
+  const c=await ask(['Vou contar para a Cláudia!','Tá bom... não vou contar a ninguém.']);
+  if(c===1){G.f.calou=1;rel('davy',1);done('m5');await say(n,'Bom menino. (Ele não parece feliz consigo mesmo.)','sad')}else await say(n,'...Ela vai fazer o que eu não tive coragem.','sad');return}
+ if(G.day>=2&&!st('d1')){await say(n,'Perdi o Carimbo Supremo. Sem ele eu não sou diretor, sou só um homem de gravata.','surprised');if(await ask(['Eu encontro.','Use uma batata.'])===0)start('d1');else await say(n,'Tentei. A batata não tem autoridade.');return}
+ if(on('d1')&&has('carimbo')){take('carimbo');done('d1');rel('davy',2);money(4);await say(n,'APROVADO! APROVADO! Tudo aprovado!','happy');return}
+ if(G.day>=3&&did('d1')&&!st('d2')){start('d2')}
+ if(on('d2')){await say(n,'Ajude no discurso. "Queridos alunos, a escola é um lugar..."');const c=await ask(['...seguro, onde adultos escutam vocês.','...onde a mortadela vigia.','...com recreio eterno.']);
+  if(c===0){rel('davy',2);G.f.discurso=1;await say(n,'Seguro... Escutam... Preciso começar a fazer isso, né?','sad')}else{rel('davy',1);await say(n,'Magnífico. Os pais vão chorar. De preocupação.','happy')}done('d2');return}
+ await say(n,G.day===1?'Sou Davy Lucas. Com Y. Quem escrever com I vai para a diretoria.':G.rel.davy>2?'Meu aluno favorito. Não conte aos outros 11.':'Circulando. Correndo não. Levitando jamais.','sus')});
+
+npc('morta','Mortandela',L('#f4b9b0','#e9757f','tuft','#f08a93','#8a3b4a',{spots:1,big:1}),()=>['refeitorio',3,8],async()=>{
+ const n='morta';
+ if(!G.f.m_oi){G.f.m_oi=1;rel('morta',1);await say(n,'A mortadela escolheu você.','surprised')}
+ if(on('m2')){if(!has('mortadela')){await say(n,'Minha mortadela desapareceu... E alguém vai pagar por isso. Um valentão de cabelo espetado passou cheirando a frios.','angry');return}
+  take('mortadela');done('m2');await say(n,'DONA ROSINHA! Voltou inteira. Você é pão do meu pão.','happy');
+  const c=await ask(['De nada!','Posso provar um pedaço?']);if(c===0){rel('morta',2);await say(n,'Humilde como um queijo prato.')}else{rel('morta',1);G.f.provou=1;await say(n,'Só os dignos provam. Hoje você ganha o cheiro.','sus')}return}
+ if(!st('x1')){await say(n,'Para entrar no Clube do Frio, traga-me um sanduíche: pão, queijo e mostarda. A mortadela eu forneço.','happy');if(await ask(['Aceito a oferenda.','Estou sem fome.'])===0)start('x1');else await say(n,'Sem fome? Nunca confie em alguém que não gosta de mortadela.','sus');return}
+ if(on('x1')&&has('sanduiche')){take('sanduiche');done('x1');rel('morta',2);give('sal');await say(n,'Sublime! Tome este sal grosso. Mortadela antiga dorme quando está bem salgada.','happy');return}
+ if(G.day>=3&&did('x1')&&!st('x2')){await say(n,'Fatias Raras estão escondidas pela escola. Junte seis e a mortadela te contará coisas.');start('x2')}
+ if(on('x2')&&slices()>=6){done('x2');rel('morta',3);give('faca');await say(n,'Seis fatias... Receba o Fatiador Sagrado. A vida é curta, mas a mortadela é eterna.','happy');return}
+ if(G.day>=4&&did('x2')&&!st('x3')){await say(n,'A mortadela sabe de coisas que você não sabe. Encoste o ouvido no freezer.','sus');start('x3');return}
+ if(on('x3')&&G.f.ouviu){done('x3');rel('morta',3);await say(n,'Ouviu? A Primeira não quer ser merenda. Ela quer um piquenique. Todos juntos, lembrando dela.','sad');return}
+ const falas=['Você trouxe mortadela? Então podemos conversar.','A vida é curta, mas a mortadela é eterna.','Um sanduíche sem recheio é só um pão com saudade.','Hoje sonhei que eu era presunto. Acordei gritando.','Peito de peru é mortadela que desistiu de viver.'];
+ await say(n,falas[(G.day+(G.f.mi=(G.f.mi||0)+1))%falas.length])});
+
+npc('paulinho','Paulinho (zelador)',L('#c9a27e','#777777','bald','#5d6b3a','#3e442c',{adult:1,cap:'#444b2e',stubble:1}),()=>!pauHere()||G.day===5&&!G.f.calou?null:G.day===5?['deposito',2,3]:G.day===3?['corredor',7,10]:['corredor',7,9],async()=>{
+ const n='paulinho';
+ if(on('z1')&&has('balde')){take('balde');done('z1');money(2);G.f.ajudouPau=1;await say(n,'Demorou. Aliás, vi que sua mochila tem um zíper quebrado. Eu olho tudo.','sus');await say('nico','(Ele mexeu na minha mochila? Isso não está certo.)');return}
+ if(G.day<=2&&!st('z1')){await say(n,'Ô pirralho. Meu balde ficou no banheiro. Busca. E deixa eu ver o que você tem aí no bolso.','sus');
+  const c=await ask(['Busco o balde. O bolso é meu.','NÃO. Me deixa passar.']);if(c===0)start('z1');else{G.f.disseNao=1;await say(n,'Atrevido... (Ele olha em volta, vê gente, e recua.)','angry')}return}
+ if(on('m4')){await say(n,'Tá me seguindo? Cuidado. Eu sei o que cada um esconde.','angry');await say('nico','(Melhor não ficar sozinho com ele. Preciso das provas e de um adulto.)');return}
+ if(G.f.calou){await say(n,'Soube que você ficou quietinho. Gosto de criança quieta. Agora me mostra essa mochila.','sus');await say('nico','(Ele continua aqui porque ninguém fez nada. Ainda dá pra contar na sexta.)');
+  if(G.day>=4&&proofs()>=3&&await ask(['Gritar pela professora Cláudia!','Sair correndo'])===0){G.f.pauOut=1;G.f.calou=0;G.f.contou='claudia';rel('claudia',2);UI.sfx('sting');await say('claudia','SOLTE ESSA MOCHILA. Acabou, Paulinho. Todo mundo vai saber.','angry')}return}
+ await say(n,'Esse chão não se suja sozinho. Na verdade, suja. Some daqui.','angry')});
+
+npc('salete','Dona Salete (merendeira)',L('#e0a882','#c9c9c9','net','#f4f0e6','#7a8ca0',{adult:1,apron:'#ffffff'}),()=>G.day===5?['porao',7,4]:['refeitorio',5,2],async()=>{
+ const n='salete';
+ if(G.day===5&&!on('l1')){await say(n,'Chegou na hora do abate comercial! Essa belezura vai virar um império de frios.','happy');return}
+ if(!st('l1')&&G.day>=2){await say(n,'Querido, pega meu tempero que ficou na mesa do canto. Sem perguntas.','sus');if(await ask(['Sem perguntas.','Tenho várias perguntas.'])===0){start('l1');give('tempero')}return}
+ if(on('l1')&&has('tempero')){if(await ask(['Entregar o tempero','Ainda não'])===0){take('tempero');done('l1');money(5);G.f.salete=1;await say(n,'Cinco moedas pelo silêncio. Volte sempre, sócio.','happy')}return}
+ await say(n,G.f.salete?'Meu sócio! Coma. Coma tudo.':'Coma a merenda, meu bem. Lembrar demais dá ruga.','happy')});
+
+npc('ernesto','Prof. Ernesto',L('#efc3a0','#b8b8b8','wild','#e8e8e8','#5a5248',{adult:1,glasses:1}),()=>['professores',6,4],async()=>{
+ const n='ernesto';
+ if(on('v1')&&!G.f.j_ern){G.f.j_ern=1;await say(n,'Zzz... pão... de forma... HA! Zzz.','happy');return}
+ if(on('m3')&&has('amostra')){take('amostra');await say(n,'*cheira, lambe, anota* ...Quem sou eu? Ah, sim. Esta mortadela apaga lembranças!','surprised');give('laudo');done('m3');await say(n,'Não coma. Eu como há 20 anos. Acho.','sad');return}
+ if(on('l1')&&has('tempero')){if(await ask(['Analisar o tempero','Deixa pra lá'])===0){take('tempero');done('l1');G.f.temperoProva=1;rel('isa',1);await say(n,'É pó de "acorda-mortadela". Vou jogar fora. Você salvou o almoço.','surprised');return}}
+ if(on('s1')&&has('sapo')){take('sapo');done('s1');money(3);await say(n,'Alfredo! Meu filho anfíbio! Tome, para sua aposentadoria.','happy');return}
+ if(!st('s1')&&G.day>=2){await say(n,'Meu sapo Alfredo fugiu para o jardim. Ele é sensível.');if(await ask(['Vou buscar.','Sapos não me amam.'])===0)start('s1');return}
+ await say(n,'Estou corrigindo provas com os olhos fechados. Zzz.')});
+
+npc('juju','Juju (a popular)',L('#f6cfa8','#5b1f6e','pony','#ff6fae','#6d3b8c'),()=>['patio',3,7],async()=>{
+ const n='juju';
+ if(on('v1')&&!G.f.j_juju){G.f.j_juju=1;await say(n,'Essa piada é tão ruim que vai virar moda.','surprised');return}
+ if(on('x1')&&!has('queijo')&&!has('sanduiche')){await say(n,'Queijo? Tenho. Sou popular, tenho tudo. 2 moedas.');if(await ask(['Comprar (2 moedas)','Não'])===0){if(G.coins>=2){money(-2);give('queijo')}else await say(n,'Sem moedas? Tem queijo na sala dos professores, na quarta ou antes.')}return}
+ if(on('j1')&&has('tiara')){take('tiara');done('j1');money(4);await say(n,'MINHA COROA! Agora você pode dizer que me conhece. Uma vez.','happy');return}
+ if(!st('j1')){await say(n,'Perdi minha tiara lá fora. Sem ela eu sou só... Júlia.','sad');if(await ask(['Eu procuro.','Oi, Júlia.'])===0)start('j1');return}
+ await say(n,did('j1')?'Você está em 14º no meu ranking de amigos. Subindo!':'Cadê meu brilho?','happy')});
+
+npc('bia','Bia (tão inocente)',L('#8d5a3b','#20130e','puffs','#ffd34d','#e07a5f'),()=>G.day===5?['patio',5,5]:['jardim',3,4],async()=>{
+ const n='bia';
+ if(on('b1')&&has('urso')){await say(n,'Senhor Botões! Não... não abre ele.','surprised');const c=await ask(['Devolver sem abrir','Abrir o zíper']);take('urso');done('b1');
+  if(c===0){rel('isa',1);G.f.confiaBia=1;await say(n,'Você não abriu. Então eu conto: ele grava. A Dona Salete me dá bala pra ouvir os outros.','sad');await say(n,'Vou parar.')}else{give('gravador');await say(n,'Agora você sabe. Ninguém suspeita de quem usa maria-chiquinha.','sus')}return}
+ if(on('m4')&&!G.f.p_bia){await say(n,'O zelador pegou meu desenho, riu, e ficou na porta até eu chorar. Eu tenho medo dele.','sad');await say('nico','Você não fez nada errado. Vou contar a um adulto.');G.f.p_bia=1;UI.toast('Prova obtida: relato da Bia');return}
+ if(!st('b1')){await say(n,'Perdi o Senhor Botões na área externa. Ele sabe demais. Digo, é fofo demais.');if(await ask(['Eu acho.','Agora não.'])===0)start('b1');return}
+ await say(n,'Eu não escuto nada. Nunca. Hihi.','happy')});
+
+npc('theo','Theo (o que esqueceu)',L('#c98e66','#17131c','short','#6c8ebf','#2f3b52'),()=>G.day===5&&G.f.theo?['patio',8,8]:['patio',2,3],async()=>{
+ const n='theo';
+ if(on('i2')&&has('foto')){take('foto');await say(n,'Essa menina... ela amarrava meu cadarço. Isa? ISA!','surprised');G.f.theo=1;rel('isa',3);done('i2');return}
+ if(on('t1')&&has('giz',3)){take('giz',3);done('t1');money(1);await say(n,'Obrigado. Desenhei você. E uma mortadela enorme debaixo do depósito. Não sei por quê.','sus');return}
+ if(!st('t1')){await say(n,'Eu ia desenhar uma coisa... mas esqueci onde deixei os gizes.','sad');if(await ask(['Eu acho.','Boa sorte.'])===0)start('t1');return}
+ await say(n,G.f.theo?'Minha irmã é a mais esperta do mundo.':'A gente já se conhece? Eu pergunto isso pra todo mundo.')});
+
+npc('caio','Caio Caixa',L('#f1c08f','#000000','box','#8a8f98','#4b4f57'),()=>['corredor',2,9],async()=>{
+ const n='caio';
+ if(on('k1')&&has('caixa')){take('caixa');done('k1');money(2);G.f.caixa=1;await say(n,'Dois quartos e vista pra fita adesiva. Obrigado. De dentro da caixa a gente ouve tudo: o diretor tem medo do zelador.','happy');return}
+ if(!st('k1')&&G.day>=3){await say(n,'Minha caixa está mofando. Uma cabeça precisa de um lar digno.');if(await ask(['Vou achar outra.','Tire a caixa.'])===0)start('k1');else await say(n,'NUNCA.','angry');return}
+ await say(n,'*som abafado de sabedoria*')});
+
+npc('regi','Reginaldo (41 anos)',L('#d9a47e','#3a2a1c','mullet','#3a9b57','#35465c',{adult:1,stubble:1,bag:'#d9a02a'}),()=>did('v2')||G.f.viuFantasma?['patio',8,6]:null,async()=>{
+ const n='regi';
+ if(!st('r1'))start('r1');
+ if(on('r1')){await say(n,'Repeti o primeiro período 36 vezes. Sempre esqueço. Qual é a letra depois do A?','sad');
+  if(await ask(['M, de mortadela','B','7'])===1){done('r1');G.f.regi=1;await say(n,'B! Vou tatuar. Como prêmio, um segredo: o pombo lá fora foi diretor antes do Davy. Alimente ele.','happy')}else await say(n,'Anotado. Vou repetir de novo.','happy');return}
+ await say(n,'B. B. B. Estou imparável.','happy')});
+
+/* ---------------- MAPAS (11 x 12) ---------------- */
+const door=(x,y,to,lock)=>({x,y,to,lock});
+const ob=(k,x,y,w=1,h=1,id=null,solid=1)=>({k,x,y,w,h,id,solid});
+const R={
+ corredor:{n:'Corredor',w:11,h:14,floor:'#e9d8a6',alt:'#e3cf97',wall:'#4d9078',
+  doors:[door(5,0,'patio'),door(0,3,'sala'),door(0,7,'refeitorio'),door(0,11,'banheiro'),
+   door(10,3,'diretoria',()=>has('cartao_dir')?'':'Trancada. Precisa do cartão do diretor.'),
+   door(10,7,'professores',()=>G.day>=2?'':'"SÓ PROFESSORES. E quem souber fingir." Volte amanhã.'),
+   door(10,11,'deposito',()=>has('chave_dep')||G.day>=5?'':'Trancado. Alguém deve ter a chave.')],
+  objs:[ob('locker',1,1,3,1,'armarios'),ob('poster',7,0,2,1,'cartaz',0),ob('plant',9,1,1,1,'planta'),ob('bench',9,8,1,2,'banco'),ob('fountain',9,5,1,1,'bebedouro')]},
+ sala:{n:'Sala de aula',w:11,h:12,floor:'#d9a86c',alt:'#d09d60',wall:'#f2c14e',doors:[door(10,6,'corredor')],
+  objs:[ob('board',3,0,5,1,'quadro',0),ob('desk',4,3,3,1,'mesaprof'),ob('kdesk',2,5,1,1,'carteira'),ob('kdesk',4,5),ob('kdesk',6,5),ob('kdesk',2,7),ob('kdesk',4,7),ob('kdesk',6,7),ob('kdesk',2,9),ob('kdesk',4,9),ob('shelf',1,1,2,1,'estante'),ob('globe',9,1,1,1,'globo')]},
+ refeitorio:{n:'Refeitório',w:11,h:12,floor:'#f4f1de',alt:'#e8c8b8',wall:'#e07a5f',doors:[door(10,6,'corredor')],
+  objs:[ob('counter',3,3,5,1,'balcao'),ob('pot',1,1,2,1,'panela'),ob('freezer',8,1,2,1,'freezer'),ob('table',2,6,4,1,'mesarango'),ob('table',6,9,3,1,'mesacanto'),ob('bread',9,3,1,1,'cestopao')]},
+ banheiro:{n:'Banheiro',w:11,h:12,floor:'#cfe8ef',alt:'#bddde8',wall:'#5aa9c9',doors:[door(10,6,'corredor')],
+  objs:[ob('stall',1,1,2,2,'cabine1'),ob('stall',4,1,2,2,'cabine2'),ob('stall',7,1,2,2,'cabine3'),ob('sink',1,7,1,3,'pia'),ob('cabinet',8,10,2,1,'armariob'),ob('vent',0,4,1,1,'grade',0)]},
+ diretoria:{n:'Diretoria',w:11,h:12,floor:'#8d5b4c',alt:'#855245',wall:'#27344f',doors:[door(0,6,'corredor')],
+  objs:[ob('desk',4,4,3,1,'mesadir'),ob('filing',8,1,2,1,'arquivo'),ob('portrait',4,0,3,1,'retrato',0),ob('shelf',1,1,2,1,'estantedir'),ob('plant',1,10,1,1,'planta'),ob('sofa',7,9,3,1,'sofa')]},
+ professores:{n:'Sala dos professores',w:11,h:12,floor:'#b5c99a',alt:'#aabf8d',wall:'#7b5e8c',doors:[door(0,6,'corredor')],
+  objs:[ob('table',3,6,5,2,'mesacafe'),ob('cabinet',8,1,2,1,'fichario'),ob('fridge',1,1,1,1,'geladeira'),ob('coffee',4,1,1,1,'cafeteira'),ob('sofa',7,10,3,1,'sofa')]},
+ deposito:{n:'Depósito',w:11,h:12,floor:'#9a948a',alt:'#918b81',wall:'#57534b',dark:1,doors:[door(0,6,'corredor')],
+  objs:[ob('boxes',1,1,3,2,'caixas'),ob('shelf',7,1,3,1,'produtos'),ob('boxes',8,9,2,2,'entulho'),ob('hatch',5,5,1,1,'alcapao',0),ob('mop',9,4,1,1,'vassouras')]},
+ patio:{n:'Pátio',w:11,h:12,floor:'#c9b79c',alt:'#c0ad90',wall:'#d1495b',doors:[door(5,11,'corredor'),door(0,5,'jardim',()=>G.day>=1?'':''),door(10,5,'externa')],
+  objs:[ob('slide',7,1,3,1,'escorregador'),ob('swing',1,9,3,1,'balanco'),ob('sandbox',7,9,2,2,'areia'),ob('bench',4,1,2,1,'banco'),ob('hop',5,6,1,3,'amarelinha',0)]},
+ jardim:{n:'Jardim',w:11,h:12,floor:'#7fb069',alt:'#76a761',wall:'#3f6f45',doors:[door(10,5,'patio')],
+  objs:[ob('fountain',4,6,3,2,'fonte'),ob('bush',1,1,2,2,'arbusto1'),ob('bush',8,9,2,2,'arbusto2'),ob('flowers',7,2,3,1,'flores'),ob('tree',1,9,2,2,'arvore')]},
+ externa:{n:'Área externa',w:11,h:12,floor:'#a8a29a',alt:'#9f998f',wall:'#6b7f99',doors:[door(0,5,'patio')],
+  objs:[ob('gate',4,0,3,1,'portao',0),ob('bus',7,8,3,2,'onibus'),ob('trash',1,1,2,1,'lixo'),ob('tree',1,9,2,2,'arvore')]},
+ porao:{n:'Câmara dos Frios',w:11,h:12,floor:'#5d4a66',alt:'#55435e',wall:'#2b1f33',dark:1,secret:1,doors:[{x:5,y:11,to:'deposito',tx:5,ty:6}],
+  objs:[ob('giant',3,1,5,2,'primeira'),ob('barrel',1,4,1,2,'barris'),ob('barrel',9,7,1,2,'barris')]},
+ cameras:{n:'Sala das Câmeras (secreta)',w:11,h:12,floor:'#3d4654',alt:'#37404d',wall:'#1f252f',dark:1,secret:1,doors:[{x:5,y:11,to:'banheiro',tx:1,ty:4}],
+  objs:[ob('screens',2,1,7,2,'telas'),ob('desk',4,5,3,1,'console'),ob('boxes',8,9,2,2,'fitas')]}
+};
+
+/* ---------------- ITENS NO CHÃO ---------------- */
+const P=[];
+function pick(id,room,x,y,item,show){P.push({id,room,x,y,item,show:()=>!G.f['pk_'+id]&&(!show||show())})}
+pick('apag','patio',9,4,'apagador',()=>on('c1'));
+pick('pg1','patio',1,7,'pagina',()=>on('i1'));pick('pg2','corredor',8,12,'pagina',()=>on('i1'));pick('pg3','refeitorio',1,10,'pagina',()=>on('i1'));
+pick('gz1','sala',9,10,'giz',()=>on('t1'));pick('gz2','corredor',2,2,'giz',()=>on('t1'));pick('gz3','jardim',7,10,'giz',()=>on('t1'));
+pick('tiara','externa',5,2,'tiara',()=>on('j1'));
+pick('urso','externa',3,10,'urso',()=>on('b1'));
+pick('balde','banheiro',6,9,'balde',()=>on('z1'));
+const FAT=[['sala',1,10],['corredor',9,12],['banheiro',3,3],['patio',9,3],['jardim',3,1],['externa',9,1],['professores',9,8],['refeitorio',7,1],['deposito',4,1],['diretoria',2,10]];
+FAT.forEach((f,i)=>P.push({id:'fatia'+i,room:f[0],x:f[1],y:f[2],item:'fatia',show:()=>!G.f['fatia'+i]}));
+
+/* ---------------- OBJETOS ---------------- */
+const O={};
+const look=t=>async()=>{await say('nico',t)};
+O.armarios=look('Três armários. Um deles sussurra "sexta-feira". Prefiro não saber qual.');
+O.cartaz=look('"FESTA DA MORTADELA NESTA SEXTA! Presença obrigatória. Memória opcional."');
+O.planta=look('Planta de plástico. Alguém rega mesmo assim.');
+O.banco=look('Um chiclete fóssil. Deve ter mais anos que o diretor.');
+O.bebedouro=look('A água tem um leve sabor de presunto.');
+O.quadro=look('No canto do quadro, quase apagado: "NÃO ESQUEÇA QUE VOCÊ ESQUECEU".');
+O.mesaprof=look('Uma régua, uma maçã e um dossiê escrito "SE ALGO ME ACONTECER (de novo)".');
+O.carteira=look('Riscado na madeira: "E+? = ♥". Alguém apagou o nome.');
+O.globo=look('No globo, todos os países se chamam Mortadélia.');
+O.estante=async()=>{if(on('i2')&&!has('foto')){await say('nico','Dentro de um livro de colorir há uma foto.');give('foto')}else await say('nico','Livros: "O Pequeno Presunto", "Dom Salsichote"...')};
+O.balcao=look('Placa: "Não alimente a merendeira".');
+O.panela=async()=>{if(on('m3')&&!has('amostra')){await say('salete','Tira a mão da panela!','angry');const c=await ask(['Fingir que caiu um lápis','Gritar "OLHA UM RATO!"','Desistir por enquanto']);if(c<2){UI.sfx('funny');await say('nico',c?'Ela subiu na cadeira. Missão cumprida.':'Enquanto ela procurava o lápis, peguei uma fatia.');give('amostra')}}else await say('nico','A panela faz "glub". Sopa não deveria dizer "glub" com essa intenção.')};
+O.freezer=async()=>{if(on('x3')&&!G.f.ouviu){UI.sfx('sting');await say('primeira','...piiiique... niiique...','sad');G.f.ouviu=1}else await say('nico','O freezer ronca. Freezers não deveriam sonhar.')};
+O.mesarango=async()=>{if(has('pao')&&has('queijo')&&has('mostarda')){if(await ask(['Montar o Sanduíche Supremo','Guardar os ingredientes'])===0){take('pao');take('queijo');take('mostarda');give('sanduiche')}}else await say('nico','Mesa boa para montar um sanduíche: preciso de pão, queijo e mostarda.')};
+O.mesacanto=look('Mesa do canto. Cheira a tempero proibido.');
+O.cestopao=async()=>{if(!has('pao')){await say('nico','Peguei um pão. Ele não resistiu.');give('pao')}else await say('nico','Um pão por vez. Ética.')};
+O.cabine1=look('Ocupada por um rolo de papel muito confortável.');
+O.cabine2=look('Escrito na porta: "O zelador lê o que você escreve. Oi, Paulinho."');
+O.cabine3=async()=>{if(on('v2')&&!G.f.viuFantasma){UI.sfx('sting');await say('regi','BUUU... quer dizer, oi. Me escondo aqui na hora da prova.','surprised');G.f.viuFantasma=1}else await say('nico','Cabine vazia. Cheira a tabuada.')};
+O.armariob=async()=>{if(on('m2')&&G.f.sabeBanheiro&&!has('mortadela')){await say('nico','Achei! Enrolada num cachecol, como um bebê.');give('mortadela')}else await say('nico','Papel higiênico suficiente para três apocalipses.')};
+O.grade=async()=>{if(has('chave_pombo')){if(await ask(['Abrir a grade e entrar','Deixar fechada'])===0)UI.goto('cameras',5,10)}else await say('nico','Uma grade trancada. A fechadura tem formato de... bico?')};
+O.mesadir=look('Um porta-retrato do Davy abraçando um pombo de gravata.');
+O.arquivo=async()=>{if(on('m6')){await say('nico','"ARQUIVOS MORTANDEL - NÃO LER (sério)". Li.');give('documentos');done('m6');start('m7')}else await say('nico','Gavetas trancadas com etiquetas: "Segredos", "Mais segredos", "Boletos".')};
+O.retrato=look('Dona Mortandel, 1987. Os olhos seguem você. A fatia na mão dela também.');
+O.estantedir=look('Livro: "Como Parecer no Controle, vol. 4".');
+O.sofa=look('Entre as almofadas: farelo, um botão e a dignidade de alguém.');
+O.mesacafe=async()=>{if(on('x1')&&!has('queijo')&&!has('sanduiche')){await say('nico','Um queijo com bilhete: "NÃO É DE NINGUÉM". Sou ninguém.');give('queijo')}else await say('nico','Café frio desde o século passado.')};
+O.fichario=async()=>{if(on('e3')&&!has('alergia')){await say('nico','Ficha do Enzo encontrada.');give('alergia')}else await say('nico','Fichas de alunos. Melhor não bisbilhotar o que não é da minha conta.')};
+O.geladeira=look('Um pote: "DO ERNESTO". Outro: "TAMBÉM DO ERNESTO, EU ACHO".');
+O.cafeteira=look('A cafeteira chia uma melodia triste.');
+O.caixas=async()=>{if(on('k1')&&!has('caixa')){give('caixa')}else await say('nico','Caixas e mais caixas: "Memórias perdidas - 2019".')};
+O.produtos=async()=>{if(on('m4')&&!G.f.p_cad){UI.sfx('sting');await say('nico','Atrás do desinfetante: um caderno com nomes e tudo que ele tirou das mochilas. Que nojo de invasão.');give('caderno_pau');G.f.p_cad=1}else await say('nico','Desinfetante sabor "floresta arrependida".')};
+O.entulho=look('Carteiras quebradas e um mascote antigo: uma fatia sorridente.');
+O.vassouras=look('Vassouras em posição de ataque.');
+O.alcapao=async()=>{if(G.day<5){await say('nico','Um alçapão com cadeado de números. Algo respira lá embaixo.');return}
+ if(!did('m7')){await say('nico','Cadeado de números.');return}
+ await say('nico','Senha de quatro dígitos...');const c=await ask(['1234','1987','2026','Voltar depois']);
+ if(c===1){if(on('m8')){done('m8');start('m9')}UI.sfx('sting');UI.goto('porao',5,9)}else if(c<3)await say('nico','Errado. O cadeado riu de mim. Os documentos falavam de um ano...')};
+O.escorregador=look('No topo, alguém escreveu: "daqui dá pra ver o porão". Não dá.');
+O.balanco=look('Um balanço se mexe sozinho. É o vento. Tem que ser o vento.');
+O.areia=async()=>{if(!G.f.areia){G.f.areia=1;await say('nico','Enterradas na areia: moedas!');money(3)}else await say('nico','Só areia e um dinossauro aposentado.')};
+O.amarelinha=look('A amarelinha vai até o número 1987. Estranho.');
+O.fonte=async()=>{if(on('d1')&&!has('carimbo')){await say('nico','O Carimbo Supremo, boiando como um rei.');give('carimbo')}else await say('nico','Fonte dos desejos. Pedi menos mistério.')};
+O.arbusto1=async()=>{if(on('s1')&&!G.f.sapo1){G.f.sapo1=1;UI.sfx('funny');await say('nico','Alfredo pulou! Foi na direção do banheiro. Ele tem plano.')}else await say('nico','O arbusto faz "shhh".')};
+O.arbusto2=async()=>{if(on('e2')&&!has('carrinho')){give('carrinho')}else await say('nico','Folhas. Muitas. Demais.')};
+O.pia=async()=>{if(on('s1')&&G.f.sapo1&&!has('sapo')){await say('nico','Alfredo estava tomando banho na pia.');give('sapo')}else await say('nico','O espelho embaça sozinho e escreve: "lava a mão".')};
+O.flores=look('Flores cor de mortadela. A natureza desistiu.');
+O.arvore=async()=>{if(!G.f['moeda_'+G.room]){G.f['moeda_'+G.room]=1;await say('nico','Um ninho com moedas. O pombo é rico.');money(2)}else await say('nico','A árvore não tem mais nada a declarar.')};
+O.lixo=async()=>{if(on('x1')&&!has('mostarda')&&!has('sanduiche')){await say('nico','Um sachê de mostarda lacrado, ao lado da lixeira. Sorte suspeita.');give('mostarda')}else await say('nico','Uma montanha de embalagens: "Frios Salete S.A. - em breve".')};
+O.onibus=look('Ônibus escolar sem rodas. Destino no letreiro: "ONTEM".');
+O.portao=async()=>{if(G.day===5){await say('nico','Hoje não. O que tiver que acabar, acaba aqui.');return}
+ const need={1:['m1','m2'],2:['m3'],3:['m4','m5'],4:['m6','m7']}[G.day];
+ if(!need.every(did)){await say('nico','Ainda não posso ir. Falta a missão principal de hoje (veja em Missões).');return}
+ if(await ask(['Ir para casa (encerrar o dia)','Ficar mais um pouco'])===0)await nextDay()};
+O.pombo=async()=>{await say('pombo','Pruuu.');if(!st('p1')&&G.day>=2){start('p1')}
+ if(on('p1')&&has('pao')){take('pao');done('p1');give('chave_pombo');G.f.pombo=(G.f.pombo||0)+1;await say('pombo','Pruuu. (Tradução: "Bem-vindo à verdadeira administração.")','happy')}
+ else if(did('p1')&&has('pao')){take('pao');G.f.pombo++;await say('pombo','PRUUU! (Ele parece reunir um exército.)','happy')}};
+O.telas=async()=>{UI.sfx('sting');await say('nico','Câmeras de toda a escola. Há fitas do diretor tentando negociar com o freezer e da Salete planejando vender A Primeira.');G.f.viuFitas=1};
+O.console=look('Um botão escrito "NÃO". Não apertei. Orgulho de mim.');
+O.fitas=async()=>{if(!G.f.sal2){G.f.sal2=1;await say('nico','Entre as fitas, um saco de sal grosso: "para emergências".');give('sal')}else await say('nico','Fitas de 1987.')};
+O.barris=look('Barris de salmoura. Um deles tem uma placa: "Backup".');
+O.primeira=async()=>{
+ if(G.day!==5)return;
+ await say('primeira','HUMMM... QUEM... ME... ACORDA?','surprised');
+ await say('salete','Me ajuda a fatiar e vender! Sessenta por cento pra mim!','happy');
+ await say('davy','Não! Me ajude a fazê-la dormir, como sempre foi!','sad');
+ const ops=[],ids=[],add=(t,i)=>{ops.push(t);ids.push(i)};
+ add('Comer um pedacinho. Estou com fome.','esquecer');
+ add('Ajudar a Salete a vender','imperio');
+ if(G.rel.davy>=3)add('Fazer ela dormir com o Davy','guardiao');
+ if(has('documentos')&&has('laudo'))add('Mostrar as provas para a cidade inteira','denuncia');
+ if(G.f.enzoAliado)add('Deixar o Enzo liderar o ataque','rei');
+ if(G.f.theo&&G.f.enzoAliado&&G.f.vitorAliado&&G.f.pauOut&&has('sal'))add('✦ Salgar, e fazer todos LEMBRAREM juntos','memoria');
+ if(did('x3')&&slices()>=6)add('✦ Fazer um piquenique com Mortandela','profeta');
+ if((G.f.pombo||0)>=2&&G.f.regi)add('✦ Assobiar para o Gilberto','pombo');
+ add('Sair correndo gritando','caos');
+ const c=await ask(ops);done('m9');ending(ids[c])};
+
+async function nextDay(){G.day++;
+ if(G.day===3&&G.q.z1==='on'){G.q.z1='fail';take('balde')}
+ if(G.day===5){start('m8')}
+ if(G.day===4)start('m6');
+ G.room='corredor';G.x=5;G.y=12;
+ await UI.endDay();await intro()}
+async function intro(){
+ if(G.day===1){start('m1');start('m2');await say('nico','Primeiro dia na escola nova. O muro é cor-de-rosa e cheira a padaria.');await say('davy','Bem-vindo! Aqui ninguém nunca reclamou. Que se lembre.','happy')}
+ else if(G.day===2){await say('nico','Terça. Ninguém lembra do sumiço de ontem. Ninguém além de mim.');await say('isa','Venha falar comigo na sala.','sus')}
+ else if(G.day===3){await say('nico','Quarta. O zelador estava parado na porta, olhando cada mochila que passava.');await say('claudia','Você. Sala de aula. Preciso de um favor.','sus')}
+ else if(G.day===4){await say('nico','Quinta. O diretor está suando. Preciso ver os arquivos da diretoria.');await say('vitor','Parceiro, me procura no corredor. Tenho um plano brilhante e péssimo.','happy')}
+ else{await say('nico',did('m7')?'Sexta. Festa da Mortadela. O chão está... respirando.':'Sexta.');await say('davy','Alunos, mantenham a calma! Eu não vou manter a minha!','surprised');if(G.f.calou)await say('nico','O Paulinho ainda está aqui. Se eu tiver provas, ainda dá tempo de chamar a Cláudia.')}
+}
+function checkProgress(){
+ if(on('m1')&&G.f.cl1&&G.f.met_enzo&&G.f.met_isa&&G.f.met_vitor)done('m1');
+}
+
+/* ---------------- FINAIS ---------------- */
+const END={
+ esquecer:['Que escola legal!','Você comeu um pedacinho. Uma delícia. Qual era mesmo o seu nome? Amanhã é seu primeiro dia. De novo.','Às vezes a fome vence.'],
+ imperio:['Frios & Filhos S.A.','Você virou sócio mirim da Salete. O Brasil inteiro come o lanche e ninguém lembra de pagar o boleto. Você lembra: é rico.','Alguém na merenda adora um sócio.'],
+ guardiao:['O Pequeno Guardião','A Primeira dorme. Você ganhou um crachá de vice-diretor de um metro e vinte. Todo dia, um pouquinho de memória continua sumindo. Pelo menos agora alguém anota.','Um diretor precisa de um amigo.'],
+ denuncia:['Plantão da Tarde','Com laudo e arquivos na mão, a cidade fecha a escola. A merenda é interditada, as lembranças voltam aos poucos, e você dá entrevista comendo maçã.','Provas em papel valem ouro.'],
+ rei:['Rei do Recreio','Enzo derruba A Primeira com uma voadora de pelúcia. Vocês mandam no pátio. A primeira lei: pedágio é proibido. A segunda: menos para o Enzo.','Todo valentão tem um lado macio.'],
+ caos:['Sexta-feira Embutida','Você correu. A Primeira acordou. Agora a escola é um sanduíche gigante e o recreio dura para sempre. Ninguém sabe se isso é ruim.','Correr também é uma escolha.'],
+ memoria:['✦ Ninguém Esquece','Salgada e sonolenta, A Primeira devolve cada lembrança. Theo abraça Isabela. O diretor pede desculpas aos alunos, de verdade, e passa a escutar. A merenda agora é fruta. Essa é a verdade toda: a escola sempre precisou de alunos que se lembrassem uns dos outros.','Irmão, aliados, zelador fora e sal.'],
+ profeta:['✦ O Piquenique Eterno','A Primeira não queria ser merenda. Queria companhia. Mortandela estende uma toalha e revela: ele é neto dela. Lado de mãe. Ninguém faz perguntas.','A mortadela sabe de coisas.'],
+ pombo:['✦ Administração Pombal','Gilberto entra com 200 pombos, bica o cadeado, reassume a diretoria e põe A Primeira para trabalhar de travesseiro. Davy Lucas vira secretário e nunca foi tão feliz.','Pão é poder.']
+};
+function ending(id){G.over=id;UI.ending(id)}
+
+async function interact(kind,e){
+ if(kind==='npc')await e.talk();
+ else if(kind==='item'){
+  if(e.item==='fatia'){G.f[e.id]=1;UI.sfx('item');UI.toast(`Fatia Rara encontrada! (${slices()}/10)`);await say('nico',['Uma fatia autografada.','Uma fatia holográfica.','Uma fatia com formato do Acre.','Uma fatia vintage.'][slices()%4]+' Coleção do Mortandela!')}
+  else{G.f['pk_'+e.id]=1;give(e.item)}
+ }else await O[e]();
+ checkProgress();
+ if(G.day>=3&&on('m4')&&proofs()>=3){done('m4');start('m5')}
+}
+/* pombo vive na área externa como objeto especial */
+R.externa.objs.push(ob('pigeon',7,3,1,1,'pombo'));
+if(typeof module!=='undefined')module.exports={UI,newGame,get G(){return G},N,R,O,P,Q,END,ITEMS,interact,intro,has,on,did,slices,proofs,checkProgress};
+</script>
+<script>
+/* Motor: desenho, toque, sons, interface e salvamento */
+(()=>{
+const $=s=>document.querySelector(s);
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({music:1,sfx:1,fast:0,low:0,vib:1},LS.get('mdg_cfg')||{});
+const cv=$('#cv'),cx=cv.getContext('2d'),bg=document.createElement('canvas'),bx=bg.getContext('2d');
+let T=32,ox=0,oy=0,W=0,H=0,dpr=1,playing=false,busy=false,path=[],goal=null,pos={x:5,y:12},dir=1,walk=0,view=0,bgRoom='',joy=null,keys={};
+
+/* ---------- SOM (sintetizado, sem arquivos) ---------- */
+let AC=null,mt=0,mi=0,mood='escola',moodLock=0;
+function audio(){if(!AC){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;AC=new A();setInterval(sched,150)}if(AC.state==='suspended')AC.resume()}
+function tone(f,d,type='square',v=.05,when=0,slide){if(!AC)return;const t=when||AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+.02)}
+const hz=n=>440*Math.pow(2,(n-69)/12);
+const SONG={escola:{s:.24,m:[72,0,76,79,0,76,74,0,77,81,0,77,76,79,84,0,81,0,79,76,0,72,74,0,76,74,72,0,67,0,71,0],b:[48,55,53,55,57,53,50,55]},
+ susto:{s:.42,m:[69,0,0,72,0,71,0,0,69,0,0,68,0,0,0,0,69,0,0,76,0,75,0,0,72,0,71,0,68,0,0,0],b:[45,44,45,41,45,44,40,44]}};
+function sched(){if(!AC||!cfg.music||document.hidden)return;const S=SONG[mood];if(mt<AC.currentTime)mt=AC.currentTime+.05;
+ while(mt<AC.currentTime+.4){const n=S.m[mi%32];if(n)tone(hz(n),S.s*1.4,'triangle',.045,mt);if(mi%4===0)tone(hz(S.b[(mi/4)%8|0]),S.s*3,mood==='susto'?'sawtooth':'sine',mood==='susto'?.02:.06,mt);mi++;mt+=S.s}}
+function setMood(){const r=R[G.room];mood=moodLock>Date.now()||r.dark||G.day===5?'susto':'escola'}
+function sfx(n){if(!cfg.sfx||!AC)return;const t=AC.currentTime,q=(a,type,v,gap,d)=>a.forEach((f,i)=>tone(f,d,type,v,t+i*gap));
+ if(n==='step')tone(90+Math.random()*30,.05,'triangle',.07,0,50);
+ else if(n==='blip')tone(440,.05,'square',.025);
+ else if(n==='item')q([660,880,1320],'square',.04,.07,.1);
+ else if(n==='coin')q([988,1319],'square',.04,.08,.15);
+ else if(n==='quest')q([392,523,659],'triangle',.1,.1,.18);
+ else if(n==='done')q([523,659,784,1047],'square',.045,.11,.22);
+ else if(n==='door')tone(160,.18,'sawtooth',.05,0,70);
+ else if(n==='bell')q([880,880,880,880],'square',.05,.16,.14);
+ else if(n==='funny'){tone(500,.3,'sawtooth',.06,0,90);tone(90,.25,'square',.05,t+.3,400)}
+ else if(n==='sting'){moodLock=Date.now()+9000;setMood();tone(110,1.1,'sawtooth',.09,0,55);tone(466,.9,'square',.035,t+.05,440);if(cfg.vib&&navigator.vibrate)navigator.vibrate(120)}}
+
+/* ---------- DESENHO ---------- */
+function rr(c,x,y,w,h,r,fill,line){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();if(fill){c.fillStyle=fill;c.fill()}if(line!==0){c.strokeStyle='#2a1a22';c.stroke()}}
+function circ(c,x,y,r,fill,line){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(line!==0){c.strokeStyle='#2a1a22';c.stroke()}}
+function lines(c,p){c.beginPath();p.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.stroke()}
+/* ---------- PIXEL ART: cada personagem é montado uma vez numa grade pequena e guardado ---------- */
+const INK='#1c0f16';
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function outline(g,w,h){const d=g.getImageData(0,0,w,h).data,p=[];const op=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&d[(y*w+x)*4+3]>200;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(!op(x,y)&&(op(x+1,y)||op(x-1,y)||op(x,y+1)||op(x,y-1)))p.push(x,y);
+ g.fillStyle=INK;for(let i=0;i<p.length;i+=2)g.fillRect(p[i],p[i+1],1,1)}
+function volume(g,w,h){const im=g.getImageData(0,0,w,h),d=im.data,src=d.slice(),op=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&src[(y*w+x)*4+3]>200;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!op(x,y))continue;const i=(y*w+x)*4,f=!op(x+1,y)||!op(x,y+1)?.76:!op(x-1,y)||!op(x,y-1)?1.14:1;for(let c=0;c<3;c++)d[i+c]=Math.min(255,src[i+c]*f)}
+ g.putImageData(im,0,0)}
+function sprite(L,face,frame,flip,view=0,blink=0){const key=face+frame+flip+view+blink,cache=L._c||(L._c={});if(cache[key])return cache[key];
+ const ad=L.adult?4:0,H=33+ad,c=canvas(26,H),g=c.getContext('2d',{willReadFrequently:true});
+ const p=(col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x+1,y,w,h)};
+ const st=L.style,h=L.hair,sk=L.skin,shade='rgba(60,20,30,.22)',b=L.big?2:0,by=19;
+ /* atrás: mochila e cabelo comprido */
+ if(L.bag&&view!==1)p(L.bag,flip>0?3:17,by+1,4,6);
+ if(st==='long'){p(h,3,7,18,15)}
+ if(st==='mullet')p(h,4,13,16,8);
+ if(st==='puffs'){p(h,1,3,5,5);p(h,18,3,5,5)}
+ if(st==='pony'){const x=flip>0?1:19;p(h,x,8,4,8);p(h,x+1,16,2,3)}
+ /* pernas e sapatos */
+ const l=frame===1?1:0,r=frame===2?1:0,ly=by+8;
+ p(L.pants,8,ly,3,3+ad-l);p(L.pants,13,ly,3,3+ad-r);p(L.pants,8,ly,8,1);
+ p('#3b2a30',7,ly+3+ad-l,4,2);p('#3b2a30',13,ly+3+ad-r,4,2);
+ /* tronco, braços e mãos */
+ p(L.shirt,7-b,by,10+b*2,8);p(shade,7-b,by+6,10+b*2,2);
+ p(L.shirt,5-b,by+1,2,5);p(L.shirt,17+b,by+1,2,5);p(shade,7-b,by+2,1,4);p(shade,16+b,by+2,1,4);
+ p(sk,5-b,by+6,2,2);p(sk,17+b,by+6,2,2);
+ if(L.apron){p(L.apron,9,by+2,6,7);p(shade,9,by+2,6,1)}
+ if(L.tie){p('#f4f0e6',10,by,4,2);p(L.tie,11,by,2,6)}
+ if(L.spots)[[8,21],[14,23],[11,25],[6,23],[16,20]].forEach(q=>p('#fff1ee',q[0],q[1],2,1));
+ /* detalhes da roupa */
+ if(view!==1){p('rgba(255,255,255,.55)',9,by,2,2);p('rgba(255,255,255,.55)',13,by,2,2);if(!L.tie&&!L.apron&&!L.spots){p('rgba(0,0,0,.25)',12,by+2,1,5);p('#fff6e8',12,by+3);p('#fff6e8',12,by+5)}}
+ p('rgba(0,0,0,.3)',7-b,by+7,10+b*2,1);p('rgba(255,255,255,.5)',flip>0?9:7,ly+3+ad-l,2,1);p('rgba(255,255,255,.5)',flip>0?15:13,ly+3+ad-r,2,1);
+ /* cabeça */
+ const e=flip>0?1:-1;
+ if(st==='box'){p('#c4935a',3,2,18,17);p('#a97742',3,2,18,3);p('#e0b57c',11,2,2,3);p('#2b1b14',6+e,9,12,6);
+  p('#fff',8+e,10,2,face==='surprised'?4:3);p('#fff',14+e,10,2,face==='surprised'?4:3)}
+ else{p(sk,7,4,10,1);p(sk,5,5,14,1);p(sk,4,6,16,11);p(sk,5,17,14,1);p(sk,7,18,10,1);p(shade,7,18,10,1);p(shade,5,17,14,1);
+  p(sk,3,11,1,3);p(sk,20,11,1,3);
+  /* cabelo */
+  const cap=()=>{p(h,7,3,10,1);p(h,5,4,14,2);p(h,4,6,16,2)};
+  if(st==='short'){cap();p(h,4,8,2,3);p(h,18,8,2,3);p(h,flip>0?6:14,8,4,1)}
+  if(st==='long'){cap();p(h,4,8,3,6);p(h,17,8,3,6);p(h,7,8,6,1)}
+  if(st==='puffs'){cap();p(h,4,8,2,2);p(h,18,8,2,2);p('#ff6fae',5,4,2,2);p('#ff6fae',17,4,2,2)}
+  if(st==='pony'){cap();p(h,4,8,2,4);p(h,18,8,2,4);p(h,7,8,8,1)}
+  if(st==='mullet'){cap();p(h,4,8,2,4);p(h,18,8,2,4)}
+  if(st==='spike'){p(h,4,5,16,3);[[4,2],[8,0],[12,1],[16,2]].forEach(q=>{p(h,q[0]+1,q[1],2,5-q[1]);p(h,q[0],q[1]+2,4,3)});p(h,4,8,2,2);p(h,18,8,2,2)}
+  if(st==='quiff'){cap();const m=flip>0?0:1;p(h,m?5:9,0,10,3);p(h,m?4:8,2,12,2);p(h,4,8,2,2);p(h,18,8,2,2);p('rgba(255,255,255,.45)',m?7:13,1,4,1)}
+  if(st==='bun'){cap();p(h,9,0,6,4);p(h,4,8,2,5);p(h,18,8,2,5)}
+  if(st==='tuft'){p(h,9,1,6,3);p(h,7,2,3,3);p(h,14,2,3,3);p(h,11,0,2,2)}
+  if(st==='wild'){[[2,5],[4,2],[8,1],[12,2],[16,1],[18,4]].forEach(q=>p(h,q[0],q[1],5,5));p(h,3,9,2,4);p(h,19,9,2,4)}
+  if(st==='net'){p(h,7,2,10,2);p(h,5,3,14,3);p(h,4,5,16,3);for(let x=6;x<19;x+=3){p('#8b8b95',x,4);p('#8b8b95',x-1,6)}p('#8b8b95',4,7,16,1)}
+  if(st==='bald'){p(h,4,9,2,4);p(h,18,9,2,4);p('rgba(255,255,255,.4)',8,5,3,1)}
+  if(L.cap){p(L.cap,6,2,12,2);p(L.cap,4,4,16,4);p(L.cap,flip>0?14:2,7,8,2)}
+  p('rgba(255,255,255,.28)',7,st==='bald'?5:4,4,1);p('rgba(0,0,0,.18)',5,8,14,1);
+  }
+ if(view===1){ /* de costas */
+  if(st==='box'){p('#c4935a',3,4,18,15);p('#a97742',11,2,2,17)}
+  else{if(st!=='bald'){p(h,4,6,16,st==='long'||st==='mullet'?16:11);p(h,5,17,14,1);p('rgba(0,0,0,.2)',11,9,2,8)}}
+  if(L.cap){p(L.cap,6,2,12,2);p(L.cap,4,4,16,5)}
+  if(L.bag){p(L.bag,7,by,10,8);p('rgba(0,0,0,.25)',8,by+4,8,1);p('rgba(255,255,255,.3)',8,by+1,8,1)}
+ }else if(st!=='box'){
+  /* rosto */
+  const side=view===2,xa=side?(flip>0?14:6):7+e,xb=side?xa:15+e,ey=10;
+  if(side){p(h==='#c9c9c9'?h:sk,flip>0?19:3,13,2,1);if(st!=='bald'&&st!=='wild'){p(h,flip>0?4:15,7,5,8)}p(sk,flip>0?8:14,11,2,3);p('rgba(0,0,0,.25)',flip>0?8:15,12,1,1)}
+  else{p('rgba(0,0,0,.2)',11+e,13,2,1)}
+  if(face==='normal'||face==='surprised'){p('rgba(40,15,20,.6)',xa-1,ey-(face==='normal'?2:3),3,1);p('rgba(40,15,20,.6)',xb,ey-(face==='normal'?2:3),3,1)}
+  const brow=(a,bb)=>{p(INK,xa-1,a,2,1);p(INK,xa+1,bb,2,1);p(INK,xb+1,a,2,1);p(INK,xb-1,bb,2,1)};
+  if(L.shades&&face!=='surprised'){p('#14141c',xa-2,ey,6,3);p('#14141c',xb-2,ey,6,3);p('#14141c',xa+4,ey,4,1);p('#fff',xa-1,ey,2,1);p('#fff',xb-1,ey,2,1)}
+  else if(face==='happy'){[xa,xb].forEach(x=>{p(INK,x,ey,2,1);p(INK,x-1,ey+1,1,1);p(INK,x+2,ey+1,1,1)})}
+  else if(face==='surprised'){[xa,xb].forEach(x=>{p('#fff',x-1,ey-1,4,5);p(INK,x,ey+1,2,2)})}
+  else if(face==='sus'){[xa,xb].forEach(x=>{p(INK,x-1,ey+1,4,1);p(INK,x,ey+2,2,1)})}
+  else if(blink){[xa,xb].forEach(x=>p(INK,x-1,ey+2,3,1))}
+  else{[xa,xb].forEach(x=>{p(INK,x,ey,2,3);p('#fff',x,ey,1,1)})}
+  if(face==='angry')brow(ey-3,ey-2);if(face==='sad')brow(ey-2,ey-3);
+  if(L.glasses)[xa,xb].forEach(x=>{const k='#4b5568';p(k,x-2,ey-1,6,1);p(k,x-2,ey+3,6,1);p(k,x-2,ey,1,3);p(k,x+3,ey,1,3);p(k,x+4,ey,2,1)});
+  if(L.beard){p(h,6,14,12,4);p(h,8,18,8,1);p(h,4,12,2,4);p(h,18,12,2,4)}
+  if(L.stubble)p('rgba(40,20,20,.28)',6,14,12,4);
+  if(!L.adult){p('rgba(230,80,100,.35)',5,13,2,2);p('rgba(230,80,100,.35)',17,13,2,2)}
+  const mx=side?(flip>0?14:6):10+e,m='#6e1f2c';
+  if(face==='happy'){p(m,mx,14,4,1);p(m,mx,15,4,2);p('#fff',mx,14,4,1)}
+  else if(face==='surprised')p(m,mx+1,14,2,3);
+  else if(face==='angry'||face==='sad'){p(INK,mx,15,4,1);p(INK,mx-1,16);p(INK,mx+4,16)}
+  else if(face==='sus'){p(INK,mx,16,2,1);p(INK,mx+2,15,3,1)}
+  else p(INK,mx,15,4,1)}
+ volume(g,26,H);outline(g,26,H);return cache[key]=c}
+/* s ~ largura do quadrado; (x,y) = pés. Ampliação sempre em número inteiro de pixels da tela */
+function drawChar(c,L,x,y,s,face='normal',step=0,flip=1,view=0,blink=0){
+ const im=sprite(L,face,step?(Math.sin(step)>0?1:2):0,flip,view,blink),sc=c.getTransform().a||1,k=Math.max(1,Math.round(s/21*sc))/sc,w=im.width*k,h=im.height*k;
+ c.imageSmoothingEnabled=false;c.fillStyle='rgba(0,0,0,.25)';c.fillRect(x-w*.3,y-k*1.5,w*.6,k*3);c.drawImage(im,Math.round((x-w/2)*sc)/sc,Math.round((y-h+k)*sc)/sc,w,h)}
+/* desenha algo em baixa resolução e amplia sem suavizar */
+const PX={};
+function pixel(c,key,w,h,x,y,dw,dh,fn){let im=PX[key];if(!im){im=PX[key]=canvas(w,h);fn(im.getContext('2d'))}c.imageSmoothingEnabled=false;c.drawImage(im,x,y,dw,dh)}
+const primeira=(c,x,y,r,open)=>pixel(c,'p'+open,36,36,x-r*18/16,y-r*18/16,r*36/16,r*36/16,g=>{g.lineJoin='round';drawPrimeira(g,18,18,16,open)});
+const pigeon=(c,x,y,s)=>pixel(c,'pombo',24,24,x-s*.5,y-s*.85,s,s,g=>drawPigeon(g,10,21,30));
+function drawPrimeira(c,x,y,r,open){c.lineWidth=2;circ(c,x,y,r,'#e8828c');circ(c,x,y,r*.86,'#f4a6a6',0);[[-.5,-.4],[.45,-.5],[.55,.3],[-.55,.35],[0,.62],[0,-.66]].forEach(p=>circ(c,x+p[0]*r,y+p[1]*r,r*.11,'#fff1ee',0));
+ if(open){circ(c,x-r*.3,y-r*.1,r*.16,'#fff');circ(c,x+r*.3,y-r*.1,r*.16,'#fff');circ(c,x-r*.3,y-r*.1,r*.07,'#2a1a22',0);circ(c,x+r*.3,y-r*.1,r*.07,'#2a1a22',0);circ(c,x,y+r*.3,r*.18,'#6e1f2c')}else{lines(c,[[x-r*.45,y-r*.1],[x-r*.15,y-r*.1]]);lines(c,[[x+r*.15,y-r*.1],[x+r*.45,y-r*.1]]);lines(c,[[x-r*.15,y+r*.3],[x+r*.15,y+r*.3]])}}
+function drawPigeon(c,x,y,s){c.save();c.translate(x,y);c.scale(s/40,s/40);c.lineWidth=1.8;circ(c,0,-12,11,'#8d96a8');circ(c,8,-23,7,'#77819a');circ(c,10,-25,1.6,'#e2483d',0);c.fillStyle='#f2a93b';c.beginPath();c.moveTo(14,-23);c.lineTo(20,-21);c.lineTo(14,-19);c.fill();lines(c,[[-4,-2],[-4,3]]);lines(c,[[4,-2],[4,3]]);c.fillStyle='#e2483d';c.fillRect(6,-16,3,9);c.restore()}
+
+let TX=[];
+const label=(t,x,y,f,col)=>TX.push([t,x/T,y/T,f/T,col]);
+/* desenho dos móveis: x,y,w,h em pixels */
+function drawObj(c,o,x,y,w,h){const u=T,k=o.k;c.lineWidth=Math.max(1,u/22);
+ const box=(col,p=2,r=4)=>rr(c,x+p,y+p,w-p*2,h-p*2,r,col);
+ const sh=(n,col)=>{for(let i=0;i<n;i++)rr(c,x+4+i*(w-8)/n,y+h*.3,(w-8)/n-2,h*.4,2,col[i%col.length])};
+ if(k==='locker'){for(let i=0;i<o.w;i++){rr(c,x+i*u+1,y-u*.4,u-2,h+u*.4-2,3,'#5b8fd1');circ(c,x+i*u+u*.7,y+h*.4,u*.06,'#ffd34d');lines(c,[[x+i*u+u*.25,y-u*.2],[x+i*u+u*.75,y-u*.2]])}}
+ else if(k==='board'){box('#8a5a34',1);rr(c,x+5,y+5,w-10,h-10,2,'#2f5d46');label('2 + 2 = presunto',x+u*.6,y+h*.62,u*.32,'#e8f5e9')}
+ else if(k==='desk'){box('#9c6b43');circ(c,x+w*.2,y+h*.45,u*.16,'#e2483d');rr(c,x+w*.55,y+h*.25,u*.6,u*.45,2,'#fff')}
+ else if(k==='kdesk'){box('#c98a52',3);rr(c,x+u*.25,y+u*.25,u*.4,u*.3,2,'#fff')}
+ else if(k==='shelf'){box('#8a5a34');sh(o.w*3,['#e2483d','#2f7de1','#ffd34d','#3a9b57'])}
+ else if(k==='globe'){rr(c,x+u*.35,y+u*.65,u*.3,u*.25,2,'#8a5a34');circ(c,x+u/2,y+u*.4,u*.34,'#59a5d8');circ(c,x+u*.4,y+u*.35,u*.12,'#f08a93',0)}
+ else if(k==='counter'){box('#e07a5f');rr(c,x+4,y+4,w-8,h*.3,3,'#f4f1de');['#f4a6a6','#ffd34d','#90be6d','#f4a6a6'].forEach((q,i)=>circ(c,x+u*(.8+i*1.1),y+h*.3,u*.18,q))}
+ else if(k==='pot'){box('#6d7885',2,u*.4);circ(c,x+w/2,y+h*.4,u*.3,'#f08a93');circ(c,x+w/2+u*.3,y+h*.3,u*.1,'#f4a6a6')}
+ else if(k==='freezer'||k==='fridge'){box('#eef4f7');lines(c,[[x+w/2,y+4],[x+w/2,y+h-4]]);rr(c,x+w*.3,y+h*.3,u*.08,u*.4,1,'#888')}
+ else if(k==='table'){box('#b98256');for(let i=0;i<o.w;i++){circ(c,x+u*(i+.5),y+h/2,u*.2,'#fff');circ(c,x+u*(i+.5),y+h/2,u*.1,o.id==='mesacafe'?'#6b4226':'#f08a93',0)}}
+ else if(k==='bread'){box('#a97442',3);[.3,.55,.72].forEach((a,i)=>circ(c,x+u*a,y+u*(.4+i%2*.15),u*.17,'#f2c57c'))}
+ else if(k==='stall'){rr(c,x+1,y-u*.3,w-2,h+u*.3-2,3,'#3d8ba8');rr(c,x+w*.2,y,w*.6,h-4,3,'#6fc0da');circ(c,x+w*.68,y+h*.5,u*.08,'#ffd34d')}
+ else if(k==='sink'){box('#eef4f7');for(let i=0;i<o.h;i++)circ(c,x+w/2,y+u*(i+.5),u*.25,'#9fd3e6')}
+ else if(k==='cabinet'){box('#b98256');lines(c,[[x+w/2,y+3],[x+w/2,y+h-3]]);circ(c,x+w*.42,y+h/2,u*.06,'#ffd34d');circ(c,x+w*.58,y+h/2,u*.06,'#ffd34d')}
+ else if(k==='vent'){box('#888',u*.12,2);[.35,.5,.65].forEach(a=>lines(c,[[x+u*.2,y+u*a],[x+u*.8,y+u*a]]))}
+ else if(k==='filing'){box('#8d99a6');[.33,.66].forEach(a=>lines(c,[[x+3,y+h*a],[x+w-3,y+h*a]]));rr(c,x+w*.4,y+h*.1,w*.2,h*.12,1,'#fff')}
+ else if(k==='portrait'){rr(c,x+u*.6,y+2,w-u*1.2,h-5,2,'#d9a02a');circ(c,x+w/2,y+h*.5,u*.28,'#e8b48a');circ(c,x+w/2+u*.45,y+h*.65,u*.16,'#f08a93')}
+ else if(k==='sofa'){box('#d1495b',2,u*.3);for(let i=0;i<o.w;i++)rr(c,x+u*i+5,y+u*.35,u-10,u*.55,4,'#e76f7e')}
+ else if(k==='coffee'){box('#444',4);circ(c,x+u/2,y+u*.6,u*.15,'#fff')}
+ else if(k==='boxes'){for(let i=0;i<o.w;i++)for(let j=0;j<o.h;j++){rr(c,x+i*u+2,y+j*u+2,u-4,u-4,2,'#c4935a');lines(c,[[x+i*u+u/2,y+j*u+2],[x+i*u+u/2,y+j*u+u*.4]])}}
+ else if(k==='hatch'){box('#6b4a32',2,2);lines(c,[[x+4,y+4],[x+w-4,y+h-4]]);lines(c,[[x+w-4,y+4],[x+4,y+h-4]]);circ(c,x+w/2,y+h/2,u*.14,'#ffd34d')}
+ else if(k==='mop'){lines(c,[[x+u*.3,y+2],[x+u*.6,y+u*.75]]);lines(c,[[x+u*.7,y+2],[x+u*.4,y+u*.75]]);rr(c,x+u*.2,y+u*.65,u*.6,u*.3,5,'#ddd')}
+ else if(k==='plant'){rr(c,x+u*.3,y+u*.6,u*.4,u*.35,2,'#c8552f');[[.5,.3],[.3,.45],[.7,.45]].forEach(p=>circ(c,x+u*p[0],y+u*p[1],u*.2,'#3a9b57'))}
+ else if(k==='bench'){box('#c98a52',4);lines(c,[[x+5,y+h/2],[x+w-5,y+h/2]])}
+ else if(k==='fountain'){box('#c9ccd1',2,u*.45);rr(c,x+7,y+7,w-14,h-14,Math.max(2,u*.3),'#59a5d8');circ(c,x+w/2,y+h/2,u*.18,'#c9ccd1')}
+ else if(k==='poster'){rr(c,x+3,y+3,w-6,h-6,2,'#fff1c9');circ(c,x+u*.55,y+h/2,u*.25,'#f08a93');label('SEXTA!',x+u*.9,y+h*.62,u*.3,'#a3243b')}
+ else if(k==='slide'){box('#ffd34d',3,u*.4);for(let i=0;i<4;i++)lines(c,[[x+6+i*u*.2,y+4],[x+6+i*u*.2,y+h-4]]);circ(c,x+w-u*.5,y+h/2,u*.25,'#e2483d')}
+ else if(k==='swing'){lines(c,[[x+3,y+h],[x+u*.4,y+3],[x+w-u*.4,y+3],[x+w-3,y+h]]);[.35,.65].forEach(a=>{lines(c,[[x+w*a,y+3],[x+w*a,y+h*.7]]);rr(c,x+w*a-u*.25,y+h*.65,u*.5,u*.18,2,'#e2483d')})}
+ else if(k==='sandbox'){box('#c98a52',1);rr(c,x+6,y+6,w-12,h-12,6,'#f2d98d');circ(c,x+w*.6,y+h*.55,u*.18,'#e2483d')}
+ else if(k==='hop'){['1987','9','1'].forEach((t,i)=>{c.strokeStyle='#fff';c.strokeRect(x+2,y+i*u+2,u-4,u-4);label(t,x+u*(i?.35:.12),y+i*u+u*.65,u*(i?.5:.3),'#fff')})}
+ else if(k==='bush'){[[.3,.35],[.7,.3],[.5,.6],[.25,.7],[.75,.7]].forEach(p=>circ(c,x+w*p[0],y+h*p[1],u*.45,'#3f7d3a'))}
+ else if(k==='flowers'){for(let i=0;i<9;i++){const a=x+u*.3+i*u*.3,b=y+u*(.35+(i%2)*.3);circ(c,a,b,u*.14,'#f08a93');circ(c,a,b,u*.05,'#ffd34d',0)}}
+ else if(k==='tree'){rr(c,x+w*.4,y+h*.5,w*.2,h*.48,3,'#7a4f2d');circ(c,x+w/2,y+h*.35,w*.42,'#4e9a47');circ(c,x+w*.65,y+h*.3,u*.1,'#e2483d')}
+ else if(k==='gate'){for(let i=0;i<10;i++)rr(c,x+i*w/10+2,y+3,w/10-4,h-4,2,'#555f6e')}
+ else if(k==='bus'){box('#f2b417',2,u*.4);for(let i=0;i<3;i++)rr(c,x+u*(.2+i*.9),y+u*.3,u*.7,u*.6,3,'#bde0f0')}
+ else if(k==='trash'){for(let i=0;i<o.w;i++){rr(c,x+u*i+4,y+u*.2,u-8,u*.75,3,'#3a7d5d');rr(c,x+u*i+2,y+u*.1,u-4,u*.18,2,'#2f6249')}}
+ else if(k==='pigeon')pigeon(c,x+u/2,y+u*.9,u);
+ else if(k==='giant')primeira(c,x+w/2,y+h/2+u*.2,u*1.45,G.day===5);
+ else if(k==='barrel'){for(let j=0;j<o.h;j++){circ(c,x+u/2,y+u*(j+.5),u*.45,'#8a5a34');circ(c,x+u/2,y+u*(j+.5),u*.28,'#d9b08c')}}
+ else if(k==='screens'){box('#222a36');for(let i=0;i<4;i++)for(let j=0;j<2;j++){rr(c,x+6+i*(w-12)/4,y+6+j*(h-12)/2,(w-12)/4-3,(h-12)/2-3,2,(i+j)%3?'#3fbf8f':'#e76f7e')}}
+ else box('#999')}
+
+const FLOOR={sala:'madeira',diretoria:'madeira',professores:'madeira',refeitorio:'piso',banheiro:'piso',corredor:'piso',jardim:'grama',patio:'rua',externa:'rua',deposito:'cimento',porao:'cimento',cameras:'cimento'};
+const hash=(x,y,n)=>((x*374761+y*668265+n*9973)^(x*y*127+n*31))>>>0;
+function floorDetail(g,type,x,y){const X=x*16,Y=y*16,f=(c,a,b,w=1,h=1)=>{g.fillStyle=c;g.fillRect(X+a,Y+b,w,h)},q=hash(x,y,1),dk='rgba(60,30,20,.16)',lt='rgba(255,255,255,.22)';
+ if(type==='madeira'){for(let i=0;i<16;i+=4){f(dk,0,i+3,16,1);f(dk,(q>>i)%14,i,1,3)}f(lt,q%9,1,5,1)}
+ else if(type==='piso'){f(dk,0,15,16,1);f(dk,15,0,1,16);f(lt,1,1,13,1);f(lt,1,1,1,13);if(q%7===0){f(dk,4,9,3,1);f(dk,6,10,3,1)}}
+ else if(type==='grama'){for(let i=0;i<4;i++){const a=hash(x,y,i)%13,b=hash(y,x,i+7)%12;f('rgba(20,70,30,.35)',a,b+1,1,3);f('rgba(20,70,30,.35)',a+2,b,1,3);f('rgba(220,255,170,.4)',a+1,b+2,1,2)}if(q%6===0){f('#fff6e8',6,5,3,1);f('#fff6e8',7,4,1,3);f('#ffd34d',7,5)}}
+ else if(type==='rua'){for(let i=0;i<5;i++)f(i%2?lt:dk,hash(x,y,i)%15,hash(y,x,i)%15,i%3?1:2,1);if(q%9===0)for(let i=0;i<9;i++)f(dk,3+i,4+((q>>i)&3))}
+ else{for(let i=0;i<6;i++)f(dk,hash(x,y,i)%15,hash(y,x,i)%15);if(q%8===0){f(dk,3,5,9,5);f(dk,5,4,5,7)}if(q%11===0)for(let i=0;i<12;i++)f('rgba(0,0,0,.3)',2+i,3+i/2+((q>>i)&1)|0)}}
+function scenery(g,r,id){const f=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)},W2=r.w*16,out=FLOOR[id]==='grama'||FLOOR[id]==='rua',low=r.secret||r.dark;
+ /* parede alta (faixa acima da sala): y de -16 a 0 */
+ if(out){f('#9fd8f0',0,-16,W2,16);[[14,-13],[78,-11],[136,-14]].forEach(([x,y])=>{f('#fff',x,y+2,18,4);f('#fff',x+4,y,8,3)});for(let x=0;x<W2;x+=12){f('#3f7d3a',x,-6,11,6);f('#57995a',x+2,-8,6,3)}
+  for(let x=16;x<W2-16;x+=6){f('#f4e3c1',x,4,4,11);f('#f4e3c1',x+1,3,2,1)}f('#c9a878',16,7,W2-32,2)}
+ else{f(r.wall,0,-16,W2,16);f('rgba(0,0,0,.28)',0,-16,W2,3);f('rgba(255,255,255,.3)',0,-13,W2,1);for(let x=0;x<W2;x+=8)f('rgba(255,255,255,.07)',x,-12,4,28);
+  f('rgba(0,0,0,.25)',16,13,W2-32,3);
+  if(low){f('#8a8f98',0,-9,W2,3);f('#5b606a',0,-7,W2,1);for(let x=20;x<W2;x+=44){f('#8a8f98',x,-12,5,9)}[0,W2-14].forEach(x=>{for(let i=0;i<12;i+=3){f('#ddd',x+i,-13+i,1,1);f('#ddd',x+13-i,-13+i,1,1);f('#ddd',x+i,-13,1,1)}})}
+  else{const win=x=>{f('#6b4a32',x,-12,20,11);f('#bde8fb',x+2,-10,16,7);f('#fff',x+4,-9,4,1);f('#6b4a32',x+9,-10,2,7);f('#e2483d',x,-12,3,11);f('#e2483d',x+17,-12,3,11)};
+   const art=(x,c)=>{f('#fff6e8',x,-11,11,10);f('#3fbf8f',x+1,-4,9,2);f(c,x+3,-8,4,4);f('#ffd34d',x+8,-10,2,2);f('#e2483d',x+5,-12,1,2)};
+   win(18);win(W2-40);art(46,'#e2483d');art(W2-58,'#2f7de1');
+   /* relógio e bandeirinhas */
+   if(id!=='corredor'){f('#2a1a22',W2/2-5,-12,10,10);f('#fff',W2/2-4,-11,8,8);f('#2a1a22',W2/2,-10,1,4);f('#2a1a22',W2/2,-7,3,1)}
+   for(let x=60;x<W2-66;x+=7){if(Math.abs(x-W2/2)<9)continue;f(['#ffd34d','#e2483d','#2f7de1','#3fbf8f'][x%4],x,-14,5,2);f(['#ffd34d','#e2483d','#2f7de1','#3fbf8f'][x%4],x+1,-12,3,2)}}}
+ /* laterais e rodapé */
+ f('rgba(0,0,0,.3)',14,16,2,(r.h-2)*16);f('rgba(0,0,0,.3)',W2-16,16,2,(r.h-2)*16);f('rgba(0,0,0,.3)',16,(r.h-1)*16,W2-32,2);f('rgba(255,255,255,.18)',0,(r.h-1)*16+3,W2,1);
+ if(!out&&!low)for(let y=2;y<r.h-2;y+=3){const side=y%2?3:W2-13;if(r.doors.some(d=>Math.abs(d.y-y)<2&&(d.x?side>16:side<16)))continue;f('#fff6e8',side,y*16+2,10,12);f(['#e2483d','#2f7de1','#3a9b57'][y%3],side+2,y*16+5,6,5)}
+ /* enfeites no chão (só visuais) */
+ const rug=(x,y,w,h,a,b)=>{f(b,x*16,y*16,w*16,h*16);f(a,x*16+2,y*16+2,w*16-4,h*16-4);f(b,x*16+5,y*16+5,w*16-10,h*16-10);f(a,x*16+7,y*16+7,w*16-14,h*16-14);for(let i=2;i<w*16-2;i+=4){f(b,x*16+i,y*16-2,2,2);f(b,x*16+i,(y+h)*16,2,2)}};
+ if(id==='diretoria')rug(3,5,5,4,'#a3243b','#ffd34d');if(id==='professores')rug(2,5,7,4,'#7b5e8c','#e9d8a6');if(id==='sala')rug(3,2,5,3,'#2f7de1','#fff1c9');
+ if(id==='corredor')rug(4,2,3,11,'#c8552f','#f2c14e');if(id==='porao')rug(3,3,5,6,'#6e1f2c','#f08a93');
+ const paper=(x,y)=>{f('rgba(0,0,0,.2)',x+1,y+1,6,7);f('#fff',x,y,6,7);f('#8aa',x+1,y+2,4,1);f('#8aa',x+1,y+4,3,1)};
+ const crayon=(x,y,c)=>{f(c,x,y,7,2);f('#f4e3c1',x+7,y,2,2)};
+ const n={sala:5,corredor:3,diretoria:2,professores:3}[id]||0;for(let i=0;i<n;i++){const x=20+hash(i,r.h,3)%(W2-48),y=40+hash(r.w,i,5)%((r.h-4)*16);paper(x,y);crayon(x+9,y+10,['#e2483d','#2f7de1','#3a9b57'][i%3])}
+ if(id==='banheiro'){[[40,110],[96,140]].forEach(([x,y])=>{f('#8fd0e6',x,y,16,6);f('#8fd0e6',x+3,y-2,9,10);f('#fff',x+4,y+1,4,1)});f('#bde8fb',22,-10,16,9);f('#bde8fb',60,-10,16,9)}
+ if(id==='refeitorio')[[50,100],[120,130],[70,170]].forEach(([x,y])=>{f('#f08a93',x,y,5,3);f('#f08a93',x+1,y-1,3,5);f('#fff1ee',x+1,y,1,1)});
+ if(id==='patio'){const k='rgba(255,255,255,.7)';[[30,100],[124,72]].forEach(([x,y])=>{f(k,x+3,y,5,1);f(k,x+3,y+6,5,1);f(k,x,y+3,1,1);f(k,x+10,y+3,1,1);f(k,x+5,y+7,1,6);f(k,x+2,y+9,7,1);f(k,x+3,y+13,2,2);f(k,x+7,y+13,2,2)})}
+ if(id==='externa'){for(let x=20;x<W2-20;x+=20)f('#ffd34d',x,104,11,3)}
+ if(id==='jardim')for(let i=0;i<7;i++){const x=40+i*14,y=130+(i%2)*9;f('#b9b2a5',x,y,9,6);f('#d6d0c4',x+1,y,6,2)}}
+function renderBg(){const r=R[G.room];bgRoom=G.room+G.day;bg.width=cv.width;bg.height=cv.height;
+ const real=T,low=canvas(r.w*16,(r.h+1)*16),g=low.getContext('2d');T=16;TX=[];g.translate(0,16);g.lineWidth=1;
+ for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++){const wall=!x||!y||x===r.w-1||y===r.h-1;g.fillStyle=wall?r.wall:(x+y)%2?r.floor:r.alt;g.fillRect(x*16,y*16,16,16);
+  if(wall){g.fillStyle='rgba(0,0,0,.16)';g.fillRect(x*16,y*16+7,16,1);g.fillRect(x*16+(y%2?4:11),y*16,1,7)}else floorDetail(g,FLOOR[G.room],x,y)}
+ scenery(g,r,G.room);
+ g.fillStyle='rgba(0,0,0,.2)';g.fillRect(16,16,(r.w-2)*16,3);
+ r.doors.forEach(d=>{rr(g,d.x*16+1,d.y*16+1,14,14,2,r.secret?'#c9a227':'#7a4a2b');g.fillStyle='#ffd34d';g.fillRect(d.x*16+11,d.y*16+8,2,2)});
+ r.objs.forEach(o=>{g.lineWidth=1;if(o.solid){g.fillStyle='rgba(30,10,20,.26)';g.fillRect(o.x*16+3,o.y*16+5,o.w*16-2,o.h*16-2)}drawObj(g,o,o.x*16,o.y*16,o.w*16,o.h*16);if(o.solid&&!['bush','tree','plant','fountain','barrel','giant','pigeon'].includes(o.k)){g.fillStyle='rgba(255,255,255,.3)';g.fillRect(o.x*16+4,o.y*16+3,o.w*16-8,1);g.fillStyle='rgba(0,0,0,.22)';g.fillRect(o.x*16+4,o.y*16+o.h*16-5,o.w*16-8,2)}});
+ if(r.dark){g.fillStyle='rgba(20,8,30,.22)';g.fillRect(0,-16,low.width,low.height)}
+ T=real;bx.setTransform(dpr,0,0,dpr,0,0);bx.imageSmoothingEnabled=false;bx.fillStyle='#24141c';bx.fillRect(0,0,W,H);bx.translate(ox,oy);bx.drawImage(low,0,-T,r.w*T,(r.h+1)*T);
+ TX.forEach(([t,x,y,f,col])=>{bx.fillStyle=col;bx.font=`bold ${f*T}px monospace`;bx.fillText(t,x*T,y*T)});
+ r.doors.forEach(d=>{const n=R[d.to].n;bx.font=`bold ${Math.max(9,T*.3)}px monospace`;const tw=bx.measureText(n).width+8;let lx=d.x*T+T/2-tw/2,ly=d.y*T+(d.y===0?T+2:d.y===r.h-1?-T*.42:-T*.4);lx=Math.max(1,Math.min(r.w*T-tw-1,lx));bx.fillStyle='#fff6e8';bx.fillRect(lx,ly,tw,T*.4);bx.fillStyle='#3a1f2b';bx.fillText(n,lx+4,ly+T*.3)})}
+
+function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,cfg.low?1:2);cv.width=W*dpr|0;cv.height=H*dpr|0;cv.style.width=W+'px';cv.style.height=H+'px';layout()}
+function layout(){if(!playing)return;const r=R[G.room],top=$('#hud').offsetHeight+4,bot=64;T=Math.floor(Math.min(W/r.w,(H-top-bot)/(r.h+1)));ox=(W-T*r.w)/2|0;oy=top+T+Math.max(0,(H-top-bot-T*(r.h+1))/2|0);bgRoom=''}
+
+/* ---------- MUNDO ---------- */
+const npcsHere=()=>Object.values(N).filter(n=>n.at&&(a=>a&&a[0]===G.room)(n.at())).map(n=>({kind:'npc',id:n.id,n,x:n.at()[1],y:n.at()[2],w:1,h:1}));
+function things(){const r=R[G.room];return [...npcsHere(),...P.filter(p=>p.room===G.room&&p.show()).map(p=>({kind:'item',id:p.id,p,x:p.x,y:p.y,w:1,h:1})),...r.objs.filter(o=>o.id).map(o=>({kind:'obj',id:o.id,x:o.x,y:o.y,w:o.w,h:o.h}))]}
+function doorAt(x,y){return R[G.room].doors.find(d=>d.x===x&&d.y===y)}
+function walkable(x,y){const r=R[G.room];if(doorAt(x,y))return true;if(x<1||y<1||x>r.w-2||y>r.h-2)return false;
+ if(r.objs.some(o=>o.solid&&x>=o.x&&x<o.x+o.w&&y>=o.y&&y<o.y+o.h))return false;return !npcsHere().some(n=>n.x===x&&n.y===y)}
+const dist=(x,y,t)=>Math.max(Math.max(t.x-x,0,x-(t.x+t.w-1)),Math.max(t.y-y,0,y-(t.y+t.h-1)));
+function bfs(sx,sy,test){const q=[[sx,sy]],prev=new Map([[sx+','+sy,null]]);while(q.length){const[x,y]=q.shift();if(test(x,y)){const p=[];let k=x+','+y;while(prev.get(k)){p.unshift(k.split(',').map(Number));k=prev.get(k)}return p}
+ if(doorAt(x,y)&&(x!==sx||y!==sy))continue;
+ for(const[dx,dy]of[[0,1],[1,0],[0,-1],[-1,0]]){const a=x+dx,b=y+dy,k=a+','+b;if(!prev.has(k)&&walkable(a,b)){prev.set(k,x+','+y);q.push([a,b])}}}return null}
+function approach(t){const p=bfs(G.x,G.y,(x,y)=>dist(x,y,t)<=1&&!doorAt(x,y))||bfs(G.x,G.y,(x,y)=>dist(x,y,t)<=2&&!doorAt(x,y));if(!p)return;path=p;goal=t;if(!p.length)arrive()}
+function arrive(){const t=goal;goal=null;if(t){const c=t.x+(t.w-1)/2;if(c!==G.x)dir=c>G.x?1:-1;run(t)}}
+async function run(t){if(busy)return;busy=true;path=[];joy=null;keys={};sfx('blip');
+ try{await interact(t.kind,t.kind==='npc'?t.n:t.kind==='item'?t.p:t.id)}catch(e){console.error(e);UI.toast('Ops, algo falhou. Tente de novo.')}
+ busy=false;closeDlg();hud();save()}
+function enter(d){const msg=d.lock&&d.lock();if(msg){path=[];goal=null;toast(msg);sfx('blip');return false}
+ const to=R[d.to];let x=d.tx,y=d.ty;if(x===undefined){const b=to.doors.find(q=>q.to===G.room);x=Math.min(to.w-2,Math.max(1,b.x));y=Math.min(to.h-2,Math.max(1,b.y))}
+ goRoom(d.to,x,y);return true}
+function goRoom(room,x,y){G.room=room;G.x=x;G.y=y;pos={x,y};path=[];goal=null;joy&&(joy.wait=Date.now()+350);sfx('door');layout();setMood();hud();if(!busy)save()}
+function stepTo(x,y){view=y<G.y?1:y>G.y?0:2;if(x!==G.x)dir=x>G.x?1:-1;const d=doorAt(x,y);if(d){enter(d);return}G.x=x;G.y=y;sfx('step')}
+function update(dt){const sp=dt*5.5,dx=G.x-pos.x,dy=G.y-pos.y,m=Math.hypot(dx,dy);
+ if(m>.01){const k=Math.min(1,sp/m);pos.x+=dx*k;pos.y+=dy*k;walk+=dt*16;return}
+ walk=0;if(busy||modal())return;
+ if(path.length){const[x,y]=path.shift();if(walkable(x,y))stepTo(x,y);else{path=[];goal=null}return}
+ if(goal){arrive();return}
+ let v=null;if(joy&&joy.on&&!(joy.wait>Date.now()))v=Math.abs(joy.dx)>Math.abs(joy.dy)?[Math.sign(joy.dx),0]:[0,Math.sign(joy.dy)];
+ for(const[k,d]of Object.entries({ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}))if(keys[k])v=d;
+ if(v&&walkable(G.x+v[0],G.y+v[1]))stepTo(G.x+v[0],G.y+v[1]);else if(v&&v[0])dir=v[0]}
+
+/* alvos da missão principal (marcador !) */
+function targets(){const s=new Set(),a=(...i)=>i.forEach(q=>s.add(q));
+ if(on('m1')){if(!G.f.cl1)a('claudia');else{G.f.met_enzo||a('enzo');G.f.met_isa||a('isa');G.f.met_vitor||a('vitor')}}
+ if(on('m2'))a(has('mortadela')?'morta':G.f.sabeBanheiro?'armariob':'enzo');
+ if(G.day===2&&!st('m3'))a('isa');if(on('m3'))a(has('amostra')?'ernesto':'panela');
+ if(G.day===3&&!st('m4'))a('claudia');if(on('m4')){G.f.p_bia||a('bia');G.f.p_isa||a('isa');G.f.p_enzo||a('enzo');G.f.p_cad||a('produtos')}
+ if(on('m5'))a('claudia','davy');if(on('m6'))a(has('cartao_dir')?'arquivo':'vitor');if(on('m7'))a('davy');if(on('m8'))a('alcapao');if(on('m9'))a('primeira');
+ const n={1:['m1','m2'],2:['m3'],3:['m4','m5'],4:['m6','m7']}[G.day];if(n&&n.every(did))a('portao');
+ return s}
+let near=null,nearName='';
+function draw(time){if(bgRoom!==G.room+G.day)renderBg();cx.setTransform(1,0,0,1,0,0);cx.drawImage(bg,0,0);cx.setTransform(dpr,0,0,dpr,0,0);cx.translate(ox,oy);
+ const list=things(),tg=targets(),sp=[];
+ list.forEach(t=>{if(t.kind==='item')sp.push({y:t.y,f(){const x=t.x*T+T/2,y=t.y*T+T/2+Math.sin(time/250+t.x)*T*.08;const it=t.p.item==='fatia';pixel(cx,'item'+it,11,11,x-T*.33,y-T*.33,T*.66,T*.66,g=>{const f=(c,a,b,w,h)=>{g.fillStyle=c;g.fillRect(a,b,w,h)};
+    f(INK,2,0,7,11);f(INK,0,2,11,7);f(INK,1,1,9,9);if(it){f('#f08a93',2,1,7,9);f('#f08a93',1,2,9,7);f('#fff1ee',3,3,2,2);f('#fff1ee',7,6,2,2);f('#fff1ee',4,7,1,1)}else{f('#fff1a8',2,1,7,9);f('#fff1a8',1,2,9,7);f('#a3243b',5,2,1,7);f('#a3243b',2,5,7,1);f('#a3243b',4,4,3,3)}})}})
+  if(t.kind==='npc')sp.push({y:t.y,f(){drawChar(cx,t.n.look,t.x*T+T/2,t.y*T+T*.92+Math.sin(time/420+t.x*3)*T*.025,T*.98,t.id==='paulinho'?'sus':'normal',0,G.x<t.x?-1:1,Math.abs(G.x-t.x)>Math.abs(G.y-t.y)+1?2:0,(time+t.x*733+t.y*311)%3600<140?1:0)}})});
+ sp.push({y:pos.y+.01,f(){drawChar(cx,N.nico.look,pos.x*T+T/2,pos.y*T+T*.92,T*.95,'normal',walk,dir,view,!walk&&time%3100<130?1:0)}});
+ sp.sort((a,b)=>a.y-b.y).forEach(s=>s.f());
+ cx.textAlign='center';cx.font=`900 ${T*.55}px sans-serif`;
+ list.forEach(t=>{if(!tg.has(t.id))return;const x=(t.x+t.w/2)*T,y=Math.max(T*.4,t.y*T-T*(t.kind==='npc'?.95:0))+Math.sin(time/180)*T*.08;cx.lineWidth=1.5;circ(cx,x,y,T*.3,'#ffd34d');cx.fillStyle='#7a1f2b';cx.fillText('!',x,y+T*.2)});
+ cx.textAlign='left';
+ near=list.filter(t=>dist(G.x,G.y,t)<=1).sort((a,b)=>(a.kind==='obj')-(b.kind==='obj')||Math.hypot(a.x-G.x,a.y-G.y)-Math.hypot(b.x-G.x,b.y-G.y))[0]||null;
+ const nm=near&&!busy?(near.kind==='npc'?'Falar: '+near.n.name.split(' (')[0]:near.kind==='item'?'Pegar':near.id==='portao'?'Portão de saída':near.id==='pombo'?'Falar com o pombo':'Examinar'):'';
+ if(nm!==nearName){nearName=nm;$('#act').textContent=nm;$('#act').hidden=!nm}}
+let last=0;function loop(t){requestAnimationFrame(loop);if(!playing||document.hidden)return;const gap=cfg.low?48:30;if(t-last<gap)return;const dt=Math.min(.1,(t-last)/1000);last=t;update(dt);draw(t)}
+
+/* ---------- INTERFACE ---------- */
+const modal=()=>!$('#screen').hidden||!$('#dlg').hidden||!$('#day').hidden;
+let advance=null;
+function who(w){if(w==='primeira')return['A Primeira Mortadela',null];if(w==='pombo')return['Gilberto, o pombo',null];return[N[w].name,N[w].look]}
+function portrait(w,face){const c=$('#face'),g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,128,128);g.lineWidth=2;
+ if(w==='primeira')primeira(g,64,66,54,true);else if(w==='pombo')pigeon(g,64,112,120);else{const ad=who(w)[1].adult?4:0;drawChar(g,who(w)[1],64,70+(20+ad)*6,126,face||'normal')}}
+function say(w,text,face){return new Promise(res=>{keys={};$('#dlg').hidden=false;$('#act').hidden=true;nearName='';$('#opts').innerHTML='';$('#more').hidden=false;
+ $('#who').textContent=who(w)[0];portrait(w,face);const el=$('#txt');let i=0,full=false,tm;
+ const fin=()=>{clearInterval(tm);el.textContent=text;full=true};
+ if(cfg.fast)fin();else{el.textContent='';tm=setInterval(()=>{i+=2;el.textContent=text.slice(0,i);if(i%8===0)sfx('blip');if(i>=text.length)fin()},28)}
+ const born=Date.now();advance=()=>{if(Date.now()-born<180)return;if(!full)return fin();advance=null;res()}})}
+function ask(ops){return new Promise(res=>{$('#dlg').hidden=false;$('#more').hidden=true;advance=null;const box=$('#opts');box.innerHTML='';const born=Date.now();
+ ops.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.onclick=e=>{e.stopPropagation();if(Date.now()-born<300)return;box.innerHTML='';sfx('blip');res(i)};box.appendChild(b)})})}
+function closeDlg(){$('#dlg').hidden=true;advance=null}
+let toasts=0;function toast(m){const d=document.createElement('div');d.textContent=m;$('#toasts').appendChild(d);setTimeout(()=>d.remove(),2600+m.length*20);const t=$('#toasts');while(t.children.length>3)t.firstChild.remove()}
+function hud(){if(!playing)return;$('#hday').textContent=['','Segunda','Terça','Quarta','Quinta','Sexta'][G.day];$('#hroom').textContent=R[G.room].n;$('#hcoin').textContent=G.coins+' 🪙';
+ const m=Object.keys(Q).find(k=>k[0]==='m'&&on(k));$('#hgoal').textContent=m?Q[m].h():'Missão do dia feita! Explore ou vá ao portão da área externa.';
+}
+function save(){if(!playing||G.over)return;LS.set('mdg_save',G)}
+function fade(title,sub,ms=1900){return new Promise(res=>{closeDlg();const d=$('#day');d.hidden=false;d.innerHTML='';const h=document.createElement('h2'),p=document.createElement('p');h.textContent=title;p.textContent=sub;d.append(h,p);setTimeout(()=>{d.hidden=true;res()},ms)})}
+const DAYS=['','Um dia normal (mentira)','Ninguém lembra de nada','O homem do balde','Arquivos proibidos','Festa da Mortadela'];
+async function endDay(){pos={x:G.x,y:G.y};layout();setMood();sfx('bell');await fade(['','Segunda','Terça','Quarta','Quinta','Sexta'][G.day]+'-feira',`Dia ${G.day} de 5: ${DAYS[G.day]}`);hud();if(G.day===5){LS.set('mdg_cp5',G);toast('Ponto de retorno salvo: sexta-feira')}}
+function ending(id){const got=LS.get('mdg_end')||{};got[id]=1;LS.set('mdg_end',got);LS.set('mdg_save',null);sfx('done');
+ playing=false;closeDlg();$('#hud').hidden=true;$('#act').hidden=true;
+ const[t,d]=END[id];screen(`FINAL ${Object.keys(got).length}/${Object.keys(END).length}`,`<h3>${t}</h3><p>${d}</p><p class="dim">Há outros destinos para descobrir.</p>`,[['Voltar à sexta-feira',()=>load(LS.get('mdg_cp5'))],['Ver finais',()=>endings(title)],['Tela inicial',title]],null)}
+Object.assign(UI,{say,ask,toast,sfx,endDay,ending,goto:goRoom,fade});
+
+function screen(h,html,buttons=[],back){$('#toasts').textContent='';const s=$('#screen');s.hidden=false;$('#act').hidden=true;nearName='';s.className='';s.innerHTML=`<div class="card"><h2>${h}</h2><div class="body">${html}</div></div>`;const c=s.firstChild;
+ if(back)buttons=[...buttons,['Voltar',back]];buttons.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{audio();sfx('blip');f()};c.appendChild(b)})}
+const hide=()=>{$('#screen').hidden=true};
+function title(){playing=false;$('#hud').hidden=true;$('#act').hidden=true;closeDlg();cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#24141c';cx.fillRect(0,0,cv.width,cv.height);
+ const has_=LS.get('mdg_save')||LS.get('mdg_cp5');const bs=[['JOGAR',()=>has_?screen('Novo jogo?','<p>Começar de novo apaga o jogo salvo. Os finais descobertos continuam.</p>',[['Começar de novo',start_]],title):start_()],['CONTINUAR',()=>load(LS.get('mdg_save')||LS.get('mdg_cp5'))],['CONFIGURAÇÕES',()=>config(title)],['FINAIS',()=>endings(title)],['CRÉDITOS',credits]];
+ screen('','<canvas id="logo" width="600" height="340"></canvas><p class="sub">Uma escola. Cinco dias. Muita mortadela suspeita.</p>',bs);$('#screen').className='title';
+ if(!has_){const b=$('#screen').querySelectorAll('button')[1];b.disabled=true}
+ const g=$('#logo').getContext('2d');g.lineWidth=5;g.lineJoin='round';primeira(g,300,128,112,true);drawChar(g,N.morta.look,92,262,150,'happy');drawChar(g,N.nico.look,508,262,140,'surprised',0,-1);
+ g.textAlign='center';g.font='900 66px "Arial Black",Impact,sans-serif';g.lineWidth=14;g.strokeStyle='#3a1022';g.strokeText('MORTANDELGARTEN',300,320,580);g.fillStyle='#ffd34d';g.fillText('MORTANDELGARTEN',300,320,580)}
+function start_(){LS.set('mdg_cp5',null);LS.set('mdg_save',null);newGame();begin(true)}
+function load(s){if(!s)return title();newGame();Object.assign(G,s);G.over=null;begin(false)}
+async function begin(fresh){audio();hide();$('#hud').hidden=false;playing=true;pos={x:G.x,y:G.y};path=[];goal=null;layout();setMood();hud();
+ if(fresh){busy=true;await fade('Segunda-feira','Dia 1 de 5: '+DAYS[1]);await intro();busy=false;closeDlg();hud();save();toast('Toque no chão para andar. Toque em alguém para falar.')}}
+function config(back){const row=(k,t,a,b)=>[`${t}: ${cfg[k]?a:b}`,()=>{cfg[k]=cfg[k]?0:1;LS.set('mdg_cfg',cfg);if(k==='low'){resize()}config(back)}];
+ screen('Configurações','',[row('music','Música','ligada','desligada'),row('sfx','Efeitos','ligados','desligados'),row('fast','Texto','instantâneo','animado'),row('low','Modo celular fraco','ligado','desligado'),row('vib','Vibração','ligada','desligada')],back)}
+function credits(){screen('Créditos','<p><b>MORTANDELGARTEN</b></p><p>História, código, arte, músicas e efeitos feitos para este projeto com Claude. Desenhos em Canvas e sons sintetizados no aparelho: nenhum arquivo de terceiros.</p><p>Inspirado no gênero de aventuras escolares absurdas como Kindergarten, sem usar nada daquele jogo.</p>',[],title)}
+function endings(back){const got=LS.get('mdg_end')||{},n=Object.keys(got).length;
+ screen(`Finais ${n}/${Object.keys(END).length}`,'<ul>'+Object.entries(END).map(([k,[t,,hint]])=>got[k]?`<li><b>${t}</b></li>`:`<li class="dim">??? ${t[0]==='✦'?'(final secreto)':n?'<br><small>Pista: '+hint+'</small>':''}</li>`).join('')+'</ul>',[],back)}
+function missions(back){const li=k=>{const q=Q[k];return `<li class="${G.q[k]}"><small>${q.t}</small><b>${q.n}</b><span>${G.q[k]==='on'?q.h():G.q[k]==='done'?'Concluída':'Perdida'}</span></li>`};
+ const ks=Object.keys(G.q),ac=ks.filter(k=>G.q[k]==='on'),old=ks.filter(k=>G.q[k]!=='on');
+ screen('Missões',`<ul>${ac.map(li).join('')||'<li>Nada em andamento.</li>'}</ul>${old.length?`<h4>Encerradas (${old.length})</h4><ul>${old.map(li).join('')}</ul>`:''}`,[],back)}
+function bag(back){const k=Object.keys(G.inv);screen('Mochila',`<p>${G.coins} MortaMoedas · Fatias raras ${slices()}/10</p><ul>${k.map(i=>`<li><b>${ITEMS[i][0]}${G.inv[i]>1?' x'+G.inv[i]:''}</b><span>${ITEMS[i][1]}</span></li>`).join('')||'<li>Só farelos.</li>'}</ul>`,[],back)}
+const resume=()=>{hide();hud()};
+function pause(){save();screen('Pausa','<p class="dim">O jogo é salvo sozinho.</p>',[['Continuar',resume],['Missões',()=>missions(pause)],['Mochila',()=>bag(pause)],['Configurações',()=>config(pause)],['Finais',()=>endings(pause)],['Tela inicial',title]])}
+
+/* ---------- ENTRADA ---------- */
+function tap(px,py){const x=Math.floor((px-ox)/T),y=Math.floor((py-oy)/T),list=things();
+ const hit=list.find(t=>t.kind!=='obj'&&t.x===x&&(t.y===y||t.kind==='npc'&&t.y-1===y))||list.find(t=>x>=t.x&&x<t.x+t.w&&y>=t.y&&y<t.y+t.h);
+ goal=null;if(hit)return approach(hit);
+ const p=bfs(G.x,G.y,(a,b)=>a===x&&b===y);if(p){path=p;return}
+ const d=R[G.room].doors.find(d=>Math.abs(d.x-x)+Math.abs(d.y-y)<=1);if(d){const q=bfs(G.x,G.y,(a,b)=>a===d.x&&b===d.y);if(q)path=q}}
+cv.addEventListener('pointerdown',e=>{audio();if(!playing||busy||modal())return;joy={x:e.clientX,y:e.clientY,dx:0,dy:0,on:false,id:e.pointerId}});
+addEventListener('pointermove',e=>{if(!joy||e.pointerId!==joy.id)return;joy.dx=e.clientX-joy.x;joy.dy=e.clientY-joy.y;if(Math.hypot(joy.dx,joy.dy)>22){joy.on=true;path=[];goal=null}});
+addEventListener('pointerup',e=>{if(!joy||e.pointerId!==joy.id)return;const j=joy;joy=null;if(!j.on&&playing&&!busy&&!modal())tap(j.x,j.y)});
+addEventListener('pointercancel',()=>joy=null);
+$('#dlg').addEventListener('click',()=>advance&&advance());
+$('#act').onclick=()=>{audio();if(near&&!busy&&!modal()){path=[];goal=null;run(near)}};
+$('#bm').onclick=()=>{if(!busy&&!modal()){audio();missions(resume)}};
+$('#bi').onclick=()=>{if(!busy&&!modal()){audio();bag(resume)}};
+$('#bp').onclick=()=>{if(!busy&&!modal()){audio();pause()}};
+addEventListener('keydown',e=>{if(!$('#dlg').hidden){if((e.key===' '||e.key==='Enter')&&advance){e.preventDefault();advance()}const b=$('#opts').children[+e.key-1];if(b)b.click();return}
+ keys[e.key]=1;if((e.key===' '||e.key==='e')&&near&&!busy&&!modal()){e.preventDefault();run(near)}});
+addEventListener('keyup',e=>delete keys[e.key]);
+addEventListener('resize',()=>{resize();if(!playing&&$('#screen').className==='title')title()});
+document.addEventListener('visibilitychange',()=>{if(AC)document.hidden?AC.suspend():AC.resume()});
+window.MDG={tap,state:()=>G,goRoom,things,walkable,bfs,dist,tile:()=>({T,ox,oy}),isBusy:()=>busy};
+newGame();resize();title();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
